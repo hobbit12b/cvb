@@ -1,31 +1,40 @@
-# cvb
+# cvb — online instructiecheck voor groep 1–2
 
-Nederlandstalige instructiecheck voor groep 1–2. Publieke demo: https://hobbit12b.github.io/cvb/
+Startpagina en fictieve demo: https://hobbit12b.github.io/cvb/
 
-## Windows — zonder installatie
+Browserklas: https://cvb-klas.dennisdelphine.chatgpt.site/app.html?role=teacher
 
-Pak de **hele** schoolzip uit en dubbelklik op `Start-cvb.cmd`. Node.js hoeft niet geïnstalleerd te worden: de officiële draagbare runtime voor Windows x64 zit in `runtime/`, inclusief licentie. Uitpakken en starten vereist geen beheerrechten. De leerkrachtlink opent automatisch; houd het startvenster open. Zie `public/handleiding.html` voor klaslijst, QR, netwerk en lesroute. Als schoolbeleid het uitvoeren van programma’s of netwerktoegang blokkeert, moet de ICT-beheerder cvb toestaan. De app verandert geen beveiligingsinstellingen.
+**Geen software-installatie en geen Node.js op de schoolcomputer.** Internet tijdens de les is nodig. De eerdere lokale Windows-uitvoering is vervangen op verzoek van de gebruiker. Het oude lokale serverbestand en tests blijven als technische regressiereferentie in de bronhistorie; ze zijn geen gebruiksroute voor de school.
 
-## Ontwikkelen en testen
+## Gebruik
 
-`node server.mjs` start de lokale server op poort 3210. De terminal toont een geheime, alleen lokaal bruikbare leerkrachtlink. `node --test tests/*.test.mjs` controleert de toestandsmachine en de echte HTTP-grenzen. Geen externe runtime-afhankelijkheden. De MIT QR-codegenerator van Kazuhiko Arase staat inclusief licentie in `public/vendor`.
+1. Open Mijn klas in de browser en meld je als leerkracht aan met ChatGPT. Leerlingen hebben geen account nodig zodra de leerlingtoegang is opengesteld.
+2. Open Klaslijst. Importeer desgewenst je persoonlijke `cvb-mijn-iconen.json`. Voeg leerlingen toe, typ de voornaam en kies het genummerde klasicoon. Sla op.
+3. Start les, open QR op digibord en projecteer uitsluitend dat venster.
+4. Kinderen scannen, kiezen hun naam en blijven gekoppeld tijdens de les.
+5. Open Kiezen, Blokjes, Schrijven/tekenen of Foto maken. Beoordeel vanuit het overzicht en open Nog zo’n vraag.
+6. Beëindig de les om de online antwoorden en koppelingen te verwijderen.
 
-## Architectuur en gegevens
+Zie `public/handleiding.html` voor details.
 
-`public/core.js`: gedeelde toestandsmachine voor lokale server en browserdemo. `server.mjs`: HTTP, leerkrachtcookie, leerlingclaims en persistente klaslijst. `public/app.js`: responsieve leerkracht-, leerling- en digibordweergave. Polling elke 800 ms. Alle servermutaties zijn synchroon na het lezen van het request; naamclaims en inzendingen zijn daardoor atomair binnen één serverproces. Eén inzending per leerling per ronde; een monotone ronde-id sluit late inzendingen uit. Leerlingweergaven bevatten geen andere antwoorden, apparaatcodes of antwoordsleutel. De demo gebruikt één gedeelde in-memory-toestand met een echt bedienbaar leerling-iframe.
+## Gegevens en toegang
 
-Klaslijst en iconen: `%LOCALAPPDATA%\cvb\klas.json`. Antwoorden en tekeningen: uitsluitend werkgeheugen, gewist bij rondewissel en les einde. De browser bewaart alleen een willekeurige apparaatcode, geen antwoorden. Een ontvangen tekening wordt ongewijzigd als PNG getoond. Niet-ingestuurd werk overleeft schermrotatie, maar geen volledige browserherlading. Geen analytics, externe scripts, webfonts of online QR-service.
+De volledige klaslijst en iconenbibliotheek staan in de browseropslag van de leerkracht. Ze worden niet in de repository of publieke demo gezet. Bij Start les worden alleen de actieve klaslijst en gekozen iconen naar de online sessie gestuurd. Leerlingen met de QR-link zien voornamen en klasiconen, niet de sleutel of antwoorden van andere kinderen. De leerkracht-API vereist een door de hostingplatformlaag bevestigde aanmelding en filtert op eigenaar.
 
-HTTP is niet versleuteld: bedoeld voor een vertrouwd schoolnetwerk. Leerkracht-API vereist een HttpOnly SameSite-cookie én een loopbackverbinding. Klasgegevens en leerlingantwoorden zijn via de sessielink op het lokale netwerk toegankelijk binnen de beschreven rolgrenzen. Gebruik geen port forwarding naar internet. De laptop moet wakker blijven.
+Actieve sessies en afbeeldingen staan tijdelijk in de online D1-database. Bij Les beëindigen worden de sessie en inzendingen verwijderd. Bij een nieuwe ronde verdwijnen oude antwoorden. Een les verloopt na twaalf uur; verlopen lessen zijn onmiddellijk onbereikbaar en worden bij een volgende API-aanvraag opgeruimd. De verbinding gebruikt HTTPS. Dit is online verwerking via Sites/Cloudflare; bespreek gebruik met de school volgens het eigen privacybeleid.
 
-## Publicatie
+Fotobestanden worden vóór verzending in de browser verkleind tot maximaal 1600 pixels en opnieuw als JPEG gemaakt, zonder oorspronkelijke EXIF-gegevens. Een kind ziet eerst een voorbeeld en verstuurt pas met Klaar. De leerkracht ziet exact die inzending. Eventuele foto's in de Foto’s-app op de iPad vallen buiten cvb.
 
-Workflow `.github/workflows/pages.yml` voert tests uit, bouwt de schoolzip en publiceert `public/`. GitHub Pages gebruikt **GitHub Actions**. Alle publieke paden zijn relatief en werken onder `/cvb/`. De download bevat geen echte klasgegevens. Het schoolpakket bundelt Node.js v24.22.3 Windows x64 en verifieert deze tegen de officiële SHA256-lijst. Voor lokaal bouwen: `scripts/prepare-runtime.ps1`, daarna `scripts/package.ps1`. De runtime wordt niet in Git opgeslagen. In het schoolpakket kun je `runtime\node.exe` gebruiken in plaats van een geïnstalleerde `node`.
+Verwijderen van browsergegevens verwijdert ook de lokaal bewaarde klaslijst, pictogrammenbibliotheek en apparaatkoppeling. Bewaar het persoonlijke importbestand veilig. Het sluiten van een tab is niet hetzelfde als Les beëindigen.
 
-## Foto’s en lokale AI
+## Techniek
 
-De vierde antwoordvorm Foto maken gebruikt de camerakeuze van de iPad (`input capture`), toont een voorbeeld en verstuurt alleen na Klaar. Foto’s worden zonder oorspronkelijke metadata als JPEG van maximaal 1600 pixels ingestuurd en blijven in sessiegeheugen. De leerkracht beoordeelt ze handmatig. Automatische AI-telling is nog niet ingebouwd. Zie [ONDERZOEK-LOKALE-AI.md](ONDERZOEK-LOKALE-AI.md) voor het onderzochte offline pad en de benodigde praktijktest.
+`public/core.js`: gedeelde toestandsmachine voor demo en online Worker. `worker/index.js`: online API met D1, eigenaarcontrole en atomaire wijzigingen via revisiecontrole. `public/app.js`: leerkracht, leerling, digibord en vier antwoordvormen. `drizzle/`: schema. `scripts/build-online.ps1`: bouwt een zelfstandige Worker inclusief publieke assets, zonder lokaal Node.js te gebruiken.
 
-## Eigen pictogrammen
+Elke mutatie controleert de actuele sessierevisie; concurrentie wordt opnieuw geprobeerd. Inzendingen hebben een unieke combinatie van sessie, ronde en leerling. Een oude ronde-id wordt geweigerd. Leerkrachtresultaten en antwoordsleutel zitten niet in leerlingresponses. Ongewijzigde polling geeft HTTP 304, zodat afbeeldingen niet voortdurend opnieuw worden verstuurd.
 
-Klaslijst → Leerling → **Kies klasicoon** opent de lokale genummerde bibliotheek. Je vult zelf de voornaam in. De bibliotheek staat uitsluitend in `%LOCALAPPDATA%\cvb\iconen.json`. De klaslijst staat naast dit bestand in `klas.json`. Bij de eerste start worden bestaande gegevens uit de eerdere werknaam automatisch overgenomen; bestaande cvb-bestanden worden nooit overschreven. Neem beide bestanden mee als je naar een andere laptop verhuist; ze horen niet in de publieke zip. Zie [TESTRESULTATEN.md](TESTRESULTATEN.md) voor de uitgevoerde controles en de nog benodigde schooltest.
+GitHub Actions draait de ontwikkeltests in de cloud; daarvoor is niets op de schoolcomputer nodig. De Pages-workflow publiceert uitsluitend de startpagina en demo, zonder Node-download. De echte klas wordt apart via Sites gehost. Alle Pages-paden zijn relatief voor `/cvb/`.
+
+## AI en verificatie
+
+Automatische blokjestelling is **niet ingebouwd**. [Het onderzoek](ONDERZOEK-LOKALE-AI.md) beschrijft offline mogelijkheden, maar lokale modeluitvoering past niet vanzelf binnen het beheerde-computerbeleid. Er worden geen foto's naar een AI-model gestuurd. [Het testverslag](TESTRESULTATEN.md) maakt onderscheid tussen de eerder geteste lokale route, automatische tests en online/iPad-controles.

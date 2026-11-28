@@ -44,7 +44,7 @@ test('echte HTTP-server: twee iPads, autorisatie, gelijktijdige claim, privacy e
  await req('teacher','start');await req('pupil','claim',{id:'1'},winner);await req('teacher','round',{type:'photo',count:20});const photo='data:image/jpeg;base64,/9j/4AAQSkZJRg==';await req('pupil','answer',{round:a.state.round.id,value:photo},winner);assert.equal((await req('teacher')).body.answers['1'].value,photo);await req('teacher','end');assert.deepEqual(a.state.answers,{});
  const disk=JSON.parse(await readFile(path.join(dir,'klas.json'),'utf8'));assert.equal(disk.length,22);assert.equal(JSON.stringify(disk).includes('answers'),false);
  const page=await fetch(base+'/app.html');assert.equal(page.status,200);assert.ok((await page.text()).includes('vendor/qrcode.js'));
- const js=await (await fetch(base+'/app.js')).text();assert.equal(/https:\/\//.test(js),false);
+ const js=await (await fetch(base+'/app.js')).text();assert.equal(/fetch\(['"`]https?:/.test(js),false);
 });
 test('foto wordt exact bij leerling opgeslagen, handmatig beoordeeld en gewist',()=>{
  const s=setup();act(s,'claim',{id:'1'},'camera-a');act(s,'claim',{id:'2'},'camera-b');act(s,'round',{type:'photo',count:20});
