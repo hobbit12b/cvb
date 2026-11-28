@@ -15,7 +15,7 @@ export function act(s,action,p={},token=''){
  }
  if(action==='release'){delete s.claims[p.id];delete s.answers[p.id];return;}
  if(action==='round'){
-  if(!['blocks','choice','draw'].includes(p.type))throw Error('Ongeldige antwoordvorm.');
+  if(!['blocks','choice','draw','photo'].includes(p.type))throw Error('Ongeldige antwoordvorm.');
   const count=Number(p.count);
   if(!Number.isInteger(count)||count<2||count>(p.type==='choice'?4:40))throw Error('Kies een geldig aantal.');
   s.round={id:++s.sequence,type:p.type,count,key:null,shuffle:!!p.shuffle,images:(p.images||[]).slice(0,4)};s.answers={};return;
@@ -28,11 +28,11 @@ export function act(s,action,p={},token=''){
   if(!id)throw Error('Kies opnieuw je naam.');
   if(p.round!==s.round.id)throw Error('De volgende vraag is al begonnen.');
   if(s.answers[id])return;
-  if(s.round.type==='draw'){if(typeof p.value!=='string'||p.value.length>1500000||!/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(p.value))throw Error('Ongeldige tekening.');}
+  if(['draw','photo'].includes(s.round.type)){if(typeof p.value!=='string'||p.value.length>1500000||!/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(p.value))throw Error('Ongeldige afbeelding.');}
   else if(!Number.isInteger(p.value)||p.value<0||p.value>(s.round.type==='choice'?s.round.count-1:s.round.count))throw Error('Ongeldig antwoord.');
   s.answers[id]={value:p.value,grade:'pending'};return;
  }
  throw Error('Onbekende actie.');
 }
 export function pupilView(s,token){const id=Object.keys(s.claims).find(id=>s.claims[id]===token);return {session:s.session,roster:s.roster.map(p=>({...p,taken:!!s.claims[p.id]})),me:id||null,round:s.round?{id:s.round.id,type:s.round.type,count:s.round.count,shuffle:s.round.shuffle,images:s.round.images}:null,sent:!!s.answers[id]};}
-export function summary(s){const present=s.roster.filter(p=>s.claims[p.id]);const received=s.roster.filter(p=>s.answers[p.id]);const good=received.filter(p=>s.round?.type==='draw'?s.answers[p.id].grade==='good':s.round?.key!==null&&s.answers[p.id].value===s.round?.key);return {present,received,good,waiting:present.filter(p=>!s.answers[p.id]),absent:s.roster.filter(p=>!s.claims[p.id])};}
+export function summary(s){const present=s.roster.filter(p=>s.claims[p.id]);const received=s.roster.filter(p=>s.answers[p.id]);const good=received.filter(p=>['draw','photo'].includes(s.round?.type)?s.answers[p.id].grade==='good':s.round?.key!==null&&s.answers[p.id].value===s.round?.key);return {present,received,good,waiting:present.filter(p=>!s.answers[p.id]),absent:s.roster.filter(p=>!s.claims[p.id])};}

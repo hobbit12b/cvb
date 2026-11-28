@@ -8,10 +8,16 @@ import {createState,act,pupilView} from './public/core.js';
 const root=path.dirname(fileURLToPath(import.meta.url));
 const nonce=()=>randomBytes(24).toString('hex');
 const imageOK=x=>typeof x==='string'&&x.length<1500000&&/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(x);
-export async function makeServer({dataDir=path.join(process.env.LOCALAPPDATA||path.join(os.homedir(),'.local','share'),'KringCheck'),port=3210}={}){
+export async function makeServer({dataDir=path.join(process.env.LOCALAPPDATA||path.join(os.homedir(),'.local','share'),'cvb'),port=3210}={}){
  await mkdir(dataDir,{recursive:true});
+ // Preserve a previously configured class and icon library after the product rename.
+ if(process.env.LOCALAPPDATA&&dataDir===path.join(process.env.LOCALAPPDATA,'cvb')){
+  for(const name of ['klas.json','iconen.json']){
+   try{await readFile(path.join(dataDir,name));}catch(e){if(e.code!=='ENOENT')throw e;try{const legacy=await readFile(path.join(process.env.LOCALAPPDATA,'KringCheck',name));await writeFile(path.join(dataDir,name),legacy,{flag:'wx'});}catch(old){if(!['ENOENT','EEXIST'].includes(old.code))throw old;}}
+  }
+ }
  let roster=[];try{roster=JSON.parse(await readFile(path.join(dataDir,'klas.json'),'utf8'));}catch(e){if(e.code!=='ENOENT')throw e;}
- const state=createState(roster),secret=nonce();let authCookie=nonce();
+ const state=createState(roster),secret=nonce();let authCookie=nonce(),revision=0;
  const addresses=Object.values(os.networkInterfaces()).flat().filter(a=>a.family==='IPv4'&&!a.internal).map(a=>a.address);
  const server=http.createServer(async(req,res)=>{
   res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');
@@ -31,7 +37,15 @@ export async function makeServer({dataDir=path.join(process.env.LOCALAPPDATA||pa
     if(role==='pupil'&&(!state.session||req.headers['x-session']!==state.session))return json(410,{error:'Deze les is beëindigd. Scan de nieuwe QR-code.'});
     const token=String(req.headers['x-device']||'');
     if(role==='pupil'&&!/^[a-zA-Z0-9-]{20,100}$/.test(token))return json(400,{error:'Ongeldige iPad-koppeling.'});
-    if(req.method==='GET')return json(200,role==='teacher'?{...state,addresses,port:server.address().port}:pupilView(state,token));
+    if(req.method==='GET'&&url.pathname==='/api/teacher/icons'){
+     let icons=[];try{icons=JSON.parse(await readFile(path.join(dataDir,'iconen.json'),'utf8'));}catch(e){if(e.code!=='ENOENT')throw e;}
+     return json(200,{icons});
+    }
+    if(req.method==='GET'){
+     const tag='"'+revision+'"';res.setHeader('ETag',tag);
+     if(req.headers['if-none-match']===tag){res.writeHead(304);return res.end();}
+     return json(200,role==='teacher'?{...state,addresses,port:server.address().port}:pupilView(state,token));
+    }
     if(req.method!=='POST')return json(405,{error:'Ongeldige methode.'});
     if(req.headers.origin&&req.headers.origin!==`http://${req.headers.host}`)return json(403,{error:'Andere oorsprong geweigerd.'});
     if(req.headers['content-type']!=='application/json')return json(415,{error:'JSON vereist.'});
@@ -49,7 +63,7 @@ export async function makeServer({dataDir=path.join(process.env.LOCALAPPDATA||pa
      if(action==='start'){if(state.session)throw Error('Er is al een les actief.');payload.session=nonce();}
      act(state,action,payload,token);
     }
-    return json(200,{ok:true});
+    revision++;return json(200,{ok:true});
    }
    const name=url.pathname==='/'?'index.html':decodeURIComponent(url.pathname.slice(1));
    const filename=path.resolve(root,'public',name);
@@ -63,6 +77,6 @@ export async function makeServer({dataDir=path.join(process.env.LOCALAPPDATA||pa
 if(process.argv[1]===fileURLToPath(import.meta.url)){
  const app=await makeServer({port:Number(process.env.PORT||3210)});await app.listen();
  const login=`http://localhost:${app.server.address().port}/login?key=${app.secret}`;
- console.log(`KringCheck is gestart.\nKlaslijst: ${app.dataDir}\nOpen op deze laptop:\n${login}\nSluiten: Ctrl+C. Antwoorden worden niet opgeslagen.`);
+ console.log(`cvb is gestart.\nKlaslijst: ${app.dataDir}\nOpen op deze laptop:\n${login}\nSluiten: Ctrl+C. Antwoorden worden niet opgeslagen.`);
  if(process.argv.includes('--open')){const {spawn}=await import('node:child_process');spawn('rundll32.exe',['url.dll,FileProtocolHandler',login],{windowsHide:true,stdio:'ignore'});}
 }

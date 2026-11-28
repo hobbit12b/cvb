@@ -1,4 +1,4 @@
-name: Test and publish KringCheck
+name: Test and publish cvb
 on:
   push:
     branches: [main]
@@ -19,10 +19,20 @@ jobs:
         with:
           node-version: '24'
       - run: node --test tests/*.test.mjs
+      - name: Bundle verified portable Windows runtime
+        run: |
+          mkdir -p runtime
+          curl --fail --location https://nodejs.org/dist/v24.22.3/win-x64/node.exe -o runtime/node.exe
+          curl --fail --location https://nodejs.org/dist/v24.22.3/SHASUMS256.txt -o /tmp/node-shasums.txt
+          expected=$(awk '$2 == "win-x64/node.exe" {print $1}' /tmp/node-shasums.txt)
+          test -n "$expected"
+          echo "$expected  runtime/node.exe" | sha256sum --check
+          curl --fail --location https://raw.githubusercontent.com/nodejs/node/v24.22.3/LICENSE -o runtime/LICENSE.txt
+          echo "Node.js v24.22.3 Windows x64. SHA256: $expected" > runtime/VERSION.txt
       - run: |
           mkdir -p public/downloads
-          zip -r /tmp/KringCheck-school.zip server.mjs package.json Start-KringCheck.cmd README.md public -x 'public/downloads/*'
-          cp /tmp/KringCheck-school.zip public/downloads/
+          zip -r /tmp/cvb-school.zip server.mjs package.json Start-cvb.cmd README.md TESTRESULTATEN.md ONDERZOEK-LOKALE-AI.md public runtime -x 'public/downloads/*'
+          cp /tmp/cvb-school.zip public/downloads/
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
