@@ -18,7 +18,7 @@ export function act(s,action,p={},token=''){
   if(!['blocks','choice','draw','photo'].includes(p.type))throw Error('Ongeldige antwoordvorm.');
   const count=Number(p.count);
   if(!Number.isInteger(count)||count<2||count>(p.type==='choice'?4:40))throw Error('Kies een geldig aantal.');
-  if(s.round){const wrongIds=Object.keys(s.answers).filter(id=>['draw','photo'].includes(s.round.type)?s.answers[id].grade==='wrong':s.round.key!==null&&s.answers[id].value!==s.round.key);(s.history??=[]).push({round:structuredClone(s.round),answers:structuredClone(s.answers),present:Object.keys(s.claims),wrongIds});}
+  if(s.round){const wrongIds=Object.keys(s.answers).filter(id=>['draw','photo'].includes(s.round.type)?s.answers[id].grade==='wrong':s.round.key!==null&&s.answers[id].value!=='unknown'&&s.answers[id].value!==s.round.key);(s.history??=[]).push({round:structuredClone(s.round),answers:structuredClone(s.answers),present:Object.keys(s.claims),wrongIds});}
   s.round={id:++s.sequence,type:p.type,count,key:null,shuffle:!!p.shuffle,images:(p.images||[]).slice(0,4),prompt:String(p.prompt||'').slice(0,300)};s.answers={};s.drafts={};s.presentation=null;return;
  }
  if(!s.round)throw Error('Er is nog geen vraag.');
@@ -38,7 +38,7 @@ export function act(s,action,p={},token=''){
   if(s.answers[id])return;
   if(action==='draft'&&!['draw','photo'].includes(s.round.type))throw Error('Deze antwoordvorm heeft geen live voorbeeld.');
   if(['draw','photo'].includes(s.round.type)){if(typeof p.value!=='string'||p.value.length>1500000||!/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(p.value))throw Error('Ongeldige afbeelding.');}
-  else if(!Number.isInteger(p.value)||p.value<0||p.value>(s.round.type==='choice'?s.round.count-1:s.round.count))throw Error('Ongeldig antwoord.');
+  else if(!(s.round.type==='choice'&&p.value==='unknown')&&(!Number.isInteger(p.value)||p.value<0||p.value>(s.round.type==='choice'?s.round.count-1:s.round.count)))throw Error('Ongeldig antwoord.');
   if(action==='draft'){if(!Number.isSafeInteger(p.seq)||p.seq<1)throw Error('Ongeldig voorbeeld.');s.drafts??={};if(p.seq>(s.drafts[id]?.seq||0))s.drafts[id]={value:p.value,seq:p.seq};return;}
   s.answers[id]={value:p.value,grade:'pending'};if(s.drafts)delete s.drafts[id];return;
  }
