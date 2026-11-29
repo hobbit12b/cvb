@@ -26,9 +26,19 @@ Node.js is niet op de beheerde computer uitgevoerd. De JavaScript-controles en a
 - 22 fysieke iPads tegelijk: uploadsnelheid van live tussenbeelden, wifi weg/terug, schoolfilters en laptop-slaapstand. Een browsertest is geen belastingtest op schoolwifi.
 - Gewone uploadkiezer voor eigen antwoordplaatjes. De uploadtool van de testbrowser liep eerder vast; de fotopijplijn is wel met een demo-JPEG getest.
 - De online les vereist internet en HTTPS. De school hoeft geen Node.js te installeren of uit te voeren.
-- De klas-site is nog alleen toegankelijk voor de eigenaar. Anonieme leerlingtoegang is nog niet vrijgegeven. De publieke GitHub Pages-demo werkt met fictieve gegevens zonder backend.
+- De klas-site is openbaar gemaakt met expliciete toestemming. Anonieme pagina: HTTP 200; docent-API zonder login: 401; ongeldige leslink: 410. Leerlingen hebben de geheime leslink nodig.
 - Automatische AI-telling is niet ingebouwd of gevalideerd. Foto's worden niet naar een AI-dienst verstuurd.
 
 ## Eerdere versie
 
 De eerdere lokale versie had zes geslaagde automatische tests en browsercontroles met twee afzonderlijke leerlingvensters, nul blokjes, gedeeltelijk gummen en opnieuw verbinden. Die resultaten bewijzen niet dat de online klas al op een schoolnetwerk getest is. De lokale Node-versie is niet de gekozen gebruiksroute.
+
+## Update 29 november: pictogrammen en Excel
+- Nieuwe cloudtests: .xlsx schrijven/lezen met de gebundelde SheetJS-lezer; juiste kolommen, pictonummers, groepselectie en afwijzing van ongeldige rijen. Alleen fictieve testnamen gebruikt.
+- Vraagteken antwoord telt één keer als ontvangen, niet als goed, fout of nog wachtend. Sleutelwijziging en volgende ronde gecontroleerd.
+- Gepubliceerde demo: Ada koos ?; 8 ontvangen, 2 goed, 5 fout, 1 weet ik niet, 0 wachtend. Geen zichtbare tekst of vinkje op het leerling-verstuurscherm.
+- QR naast Mijn klas en vergrote QR hadden identieke SVG-inhoud. QR zichtbaar tijdens de vraag op het digibord.
+- Tekenen: lijn gemaakt, alles gewist, hersteld, gericht gegumd en ingestuurd. Tussenbeeld verscheen vooraf; na versturen 8 ontvangen. Pictogrammen en verstuurknop zichtbaar in smalle demo.
+- Foto: cameraknop toonde demo-opname met zes blokjes, vooraf zichtbaar in docenttegel; pas na versturen verhoogde het aantal van 7 naar 8. Beide foto-acties zonder zichtbare tekst.
+- De daadwerkelijke Excel-bestandskiezer moet op de leerkrachtlaptop nog worden beproefd; het echte leerlingbestand is niet gepubliceerd of in tests opgenomen.
+- Pinch/dubbeltik wordt op leerlingpagina's tegengehouden; echte Safari-multitouch, iPad-rotatie en cameratoestemming blijven schooltests.
