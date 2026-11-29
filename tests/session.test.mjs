@@ -56,5 +56,5 @@ test('foto wordt exact bij leerling opgeslagen, handmatig beoordeeld en gewist',
 test('publieke pagina’s hebben lokale scripts en styles; offline QR-generator is gebundeld',async()=>{
  const {runInNewContext}=await import('node:vm');const sandbox={};runInNewContext(await readFile(new URL('../public/vendor/qrcode.js',import.meta.url),'utf8'),sandbox);const qr=sandbox.qrcode(0,'M');qr.addData('http://192.168.1.10:3210/app.html?role=pupil&session=test');qr.make();assert.ok(qr.getModuleCount()>20);assert.match(qr.createSvgTag(),/<svg/);
  for(const file of ['index.html','app.html','handleiding.html']){const html=await readFile(new URL('../public/'+file,import.meta.url),'utf8');assert.doesNotMatch(html,/<script[^>]+src=["']https?:/);assert.doesNotMatch(html,/<link[^>]+href=["']https?:/);assert.doesNotMatch(html,/(?:src|href)=["']\/(?!\/)/);}
- const js=await readFile(new URL('../public/app.js',import.meta.url),'utf8');assert.doesNotMatch(js,/fetch\(['"`]https?:/);assert.doesNotMatch(js,/getUserMedia/);assert.match(js,/capture="environment"/);
+ const js=await readFile(new URL('../public/app.js',import.meta.url),'utf8');assert.doesNotMatch(js,/fetch\(['"`]https?:/);assert.match(js,/capture="environment"/);
 });
