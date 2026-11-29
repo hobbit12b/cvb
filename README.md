@@ -38,3 +38,15 @@ GitHub Actions draait de ontwikkeltests in de cloud; daarvoor is niets op de sch
 ## AI en verificatie
 
 Automatische blokjestelling is **niet ingebouwd**. [Het onderzoek](ONDERZOEK-LOKALE-AI.md) beschrijft offline mogelijkheden, maar lokale modeluitvoering past niet vanzelf binnen het beheerde-computerbeleid. Er worden geen foto's naar een AI-model gestuurd. [Het testverslag](TESTRESULTATEN.md) maakt onderscheid tussen de eerder geteste lokale route, automatische tests en online/iPad-controles.
+
+## Nieuw: meekijken en terugkijken (29 november)
+
+Het compacte leerkrachtoverzicht toont alle leerlingen. Fout en Nog geen antwoord lichten de betreffende tegels uit. Een oranje ! met een aantal betekent zoveel eerdere vragen fout binnen deze les, geen permanente leerlingbeoordeling.
+
+Bij tekenen worden tussenbeelden ongeveer elke seconde en bij het optillen van de vinger verzonden. Een gemaakte foto verschijnt na het voorbereiden van de afbeelding. Dit is geen live camerastream. Een stippelrand betekent bezig; een dikke rand betekent definitief verstuurd. Tussenbeelden tellen niet als ontvangen antwoord. Nog nakijken betekent: wel verstuurd, nog niet door de leerkracht beoordeeld.
+
+Bekijken wisselt tussen de huidige en vorige vragen. Leerlingen blijven bij de huidige vraag. De oude antwoorden zijn alleen terug te lezen. Bij Les beëindigen verdwijnen alle sessie-antwoorden, tussenbeelden en geschiedenis. Verlopen lessen zijn na 12 uur niet meer toegankelijk en worden bij een volgend API-verzoek opgeruimd.
+
+Bewaarde vragen → Vraag voorbereiden laat je keuzevragen met tekst en plaatjes opslaan in deze browser. Open een bewaarde vraag en kies Open vraag. Kies daarna de juiste optie. Nog zo’n vraag begint steeds zonder antwoordsleutel. Bewaarde vragen blijven na de les staan. Verwijderen van browsergegevens verwijdert ook de bibliotheek.
+
+Beheer → Digibord opent een apart scherm met vraag en antwoordvorm, zonder resultaten. Toon QR-code schakelt naar inchecken. Beheer → Verkeerde naam herstellen is uitsluitend voor een verkeerd gekozen leerlingnaam.

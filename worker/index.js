@@ -20,7 +20,7 @@ async function fetchApi(request,env,ctx){const url=new URL(request.url),role=url
   const raw=await request.text();if(raw.length>7000000)return reply(413,{error:'Bestand te groot.'});body=JSON.parse(raw);
  }
  const {action,payload={}}=body;
- const allowed=teacher?['start','end','round','key','grade','release']:['claim','answer'];
+ const allowed=teacher?['start','end','round','key','grade','release']:['claim','answer','draft'];
  if(action&&!allowed.includes(action))return reply(403,{error:'Niet toegestaan.'});
  if(action==='start'){
   const roster=cleanRoster(payload.roster),s=createState(roster),id=random();act(s,'start',{session:id});
@@ -31,24 +31,44 @@ async function fetchApi(request,env,ctx){const url=new URL(request.url),role=url
  for(let attempt=0;attempt<10;attempt++){
   const row=await env.DB.prepare(teacher?'SELECT * FROM sessions WHERE owner=? AND expires>?':'SELECT * FROM sessions WHERE id=? AND expires>?').bind(teacher?owner:session,now).first();
   if(!row)return teacher?reply(200,createState()):reply(410,{error:'Deze les is beëindigd of verlopen. Scan de nieuwe QR-code.'});
-  const s=JSON.parse(row.state);s.answers={};const tag='"'+row.id+'-'+row.revision+'"';
+  const s=JSON.parse(row.state);s.answers={};s.drafts={};s.history??=[];
+  const requestedRound=teacher&&request.method==='GET'?Number(url.searchParams.get('round')||0):0;
+  const historical=requestedRound&&requestedRound!==s.round?.id?s.history.find(h=>h.round.id===requestedRound):null;
+  if(requestedRound&&!historical&&requestedRound!==s.round?.id)return reply(404,{error:'Deze vraag staat niet meer in de les.'});
+  const readRound=historical?.round.id||s.round?.id||0;
+  const tag='"'+row.id+'-'+(teacher?row.revision:s.pupilRevision||0)+'-'+readRound+'"';
   if(request.method==='GET'&&request.headers.get('If-None-Match')===tag)return new Response(null,{status:304,headers:{ETag:tag,'Cache-Control':'no-store'}});
-  if(teacher||action==='answer'){
-   const answers=await env.DB.prepare('SELECT student,value,grade FROM answers WHERE session=? AND round=?').bind(row.id,s.round?.id||0).all();for(const a of answers.results)s.answers[a.student]={value:JSON.parse(a.value),grade:a.grade};
+  if(teacher||action==='answer'||action==='draft'){
+   const answers=await env.DB.prepare('SELECT student,value,grade FROM answers WHERE session=? AND round=?').bind(row.id,readRound).all();for(const a of answers.results)s.answers[a.student]={value:JSON.parse(a.value),grade:a.grade};
+   if(!historical){const drafts=await env.DB.prepare('SELECT student,value,seq FROM drafts WHERE session=? AND round=?').bind(row.id,readRound).all();for(const d of drafts.results)s.drafts[d.student]={value:d.value,seq:d.seq};}
   }else{
    const me=Object.keys(s.claims).find(id=>s.claims[id]===device);if(me&&s.round){const a=await env.DB.prepare('SELECT student FROM answers WHERE session=? AND round=? AND student=?').bind(row.id,s.round.id,me).first();if(a)s.answers[me]={value:null};}
   }
-  if(request.method==='GET')return reply(200,teacher?s:pupilView(s,device),{ETag:tag});
+  if(request.method==='GET'){
+   if(historical){s.liveRound=s.round;s.round=historical.round;s.claims=Object.fromEntries(historical.present.map(id=>[id,true]));s.isHistory=true;}
+   return reply(200,teacher?s:pupilView(s,device),{ETag:tag});
+  }
   if(action==='end'){await env.DB.prepare('DELETE FROM sessions WHERE id=? AND owner=?').bind(row.id,owner).run();return reply(200,{ok:true});}
   if(action==='round'&&payload.images?.some(x=>x&&!imageValid(x)))throw Error('Ongeldig antwoordplaatje.');
   act(s,action,payload,device);
-  const answers=s.answers;delete s.answers;const mutation=random();
+  const answers=s.answers,drafts=s.drafts;delete s.answers;delete s.drafts;
+  for(const h of s.history)delete h.answers;
+  if(action!=='draft')s.pupilRevision=(s.pupilRevision||0)+1;
+  const mutation=random();
   const sql=[env.DB.prepare('UPDATE sessions SET state=?,revision=revision+1,mutation=? WHERE id=? AND revision=?').bind(JSON.stringify(s),mutation,row.id,row.revision)];
-  if(action==='round')sql.push(env.DB.prepare('DELETE FROM answers WHERE session=? AND EXISTS(SELECT 1 FROM sessions WHERE id=? AND mutation=?)').bind(row.id,row.id,mutation));
-  if(action==='release')sql.push(env.DB.prepare('DELETE FROM answers WHERE session=? AND student=? AND EXISTS(SELECT 1 FROM sessions WHERE id=? AND mutation=?)').bind(row.id,payload.id,row.id,mutation));
+  if(action==='round')sql.push(env.DB.prepare('DELETE FROM drafts WHERE session=? AND EXISTS(SELECT 1 FROM sessions WHERE id=? AND mutation=?)').bind(row.id,row.id,mutation));
+  if(action==='release'){
+   sql.push(env.DB.prepare('DELETE FROM answers WHERE session=? AND round=? AND student=? AND EXISTS(SELECT 1 FROM sessions WHERE id=? AND mutation=?)').bind(row.id,s.round?.id||0,payload.id,row.id,mutation));
+   sql.push(env.DB.prepare('DELETE FROM drafts WHERE session=? AND student=? AND EXISTS(SELECT 1 FROM sessions WHERE id=? AND mutation=?)').bind(row.id,payload.id,row.id,mutation));
+  }
+  if(action==='draft'){
+   const id=Object.keys(s.claims).find(id=>s.claims[id]===device),d=drafts[id];
+   if(d)sql.push(env.DB.prepare('INSERT INTO drafts(session,round,student,value,seq) SELECT ?,?,?,?,? WHERE EXISTS(SELECT 1 FROM sessions WHERE id=? AND mutation=?) ON CONFLICT(session,round,student) DO UPDATE SET value=excluded.value,seq=excluded.seq WHERE excluded.seq>drafts.seq').bind(row.id,s.round.id,id,d.value,d.seq,row.id,mutation));
+  }
   if(action==='answer'){
    const id=Object.keys(s.claims).find(id=>s.claims[id]===device),a=answers[id];
    sql.push(env.DB.prepare('INSERT OR IGNORE INTO answers(session,round,student,value,grade) SELECT ?,?,?,?,? WHERE EXISTS(SELECT 1 FROM sessions WHERE id=? AND mutation=?)').bind(row.id,s.round.id,id,JSON.stringify(a.value),a.grade,row.id,mutation));
+   sql.push(env.DB.prepare('DELETE FROM drafts WHERE session=? AND round=? AND student=? AND EXISTS(SELECT 1 FROM sessions WHERE id=? AND mutation=?)').bind(row.id,s.round.id,id,row.id,mutation));
   }
   if(action==='grade')sql.push(env.DB.prepare('UPDATE answers SET grade=? WHERE session=? AND round=? AND student=? AND EXISTS(SELECT 1 FROM sessions WHERE id=? AND mutation=?)').bind(payload.grade,row.id,s.round.id,payload.id,row.id,mutation));
   const outcome=await env.DB.batch(sql);if(outcome[0].meta.changes===1)return reply(200,{ok:true});
