@@ -71,3 +71,23 @@ test('live drafts remain provisional, preserve sequence and archive session roun
  await call('teacher','end');for(const table of ['sessions','answers','drafts'])assert.equal((await DB.prepare('SELECT count(*) AS n FROM '+table).first()).n,0);
  await Promise.all(cleanup);DB.close();
 });
+
+test('teacher sends only selected work to the board, stops sharing and can select history',async()=>{
+ const DB=database(),cleanup=[],ctx={waitUntil(p){cleanup.push(p);}},env={DB};let session='';
+ const call=async(role,action,payload={})=>{const headers={'Content-Type':'application/json','X-Device':'board-test-000000000000000000','X-Session':session,Origin:'https://cvb.example'};if(role==='teacher')headers['oai-authenticated-user-id']='board-teacher';const response=await worker.fetch(new Request('https://cvb.example/api/'+role,{method:action?'POST':'GET',headers,...(action?{body:JSON.stringify({action,payload})}:{})}),env,ctx);return {status:response.status,data:await response.json()};};
+ await call('teacher','start',{roster:demoRoster()});session=(await call('teacher')).data.session;
+ await call('pupil','claim',{id:'1'});await call('teacher','round',{type:'draw',count:20});
+ const first='data:image/png;base64,AAAA',second='data:image/png;base64,BBBB';
+ await call('pupil','draft',{round:1,value:first,seq:1});
+ assert.equal((await call('pupil','present',{id:'1',round:1})).status,403);
+ assert.equal((await call('board','present',{id:'1',round:1})).status,403);
+ assert.equal((await call('teacher','present',{id:'1',round:1})).status,200);
+ let b=(await call('board')).data;assert.equal(b.presentation.value,first);assert.equal(b.presentation.name,'Ada');assert.equal(b.presentation.grade,undefined);assert.equal(b.answers,undefined);assert.equal(b.round.key,undefined);
+ assert.equal((await call('pupil')).data.presentation,undefined);
+ await call('pupil','draft',{round:1,value:second,seq:2});assert.equal((await call('board')).data.presentation.value,first);
+ await call('teacher','present',{id:null});assert.equal((await call('board')).data.presentation,null);
+ await call('pupil','answer',{round:1,value:second});await call('teacher','present',{id:'1',round:1});await call('teacher','round',{type:'blocks',count:20});assert.equal((await call('board')).data.presentation,null);
+ await call('teacher','present',{id:'1',round:1});b=(await call('board')).data;assert.equal(b.presentation.value,second);assert.equal(b.round.id,2);assert.equal(b.presentation.round,1);
+ await call('teacher','end');assert.equal((await call('board')).status,410);
+ await Promise.all(cleanup);DB.close();
+});

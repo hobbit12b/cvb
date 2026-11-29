@@ -5,7 +5,8 @@ const imageValid=x=>typeof x==='string'&&x.length<1500000&&/^data:image\/(png|jp
 function cleanRoster(roster){if(!Array.isArray(roster)||!roster.length||roster.length>50)throw Error('Voeg 1 tot 50 leerlingen toe.');const ids=new Set();return roster.map(p=>{if(typeof p.id!=='string'||!p.id.match(/^[\w-]{1,80}$/)||ids.has(p.id)||typeof p.name!=='string'||!p.name.trim()||p.name.length>40)throw Error('Controleer de leerlingnamen.');ids.add(p.id);if(p.image&&!imageValid(p.image))throw Error('Ongeldig klasicoon.');return {id:p.id,name:p.name.trim(),icon:String(p.icon||'🌻').slice(0,8),...(p.image?{image:p.image}:{})};});}
 async function fetchApi(request,env,ctx){const url=new URL(request.url),role=url.pathname.split('/')[2],teacher=role==='teacher',now=Date.now();
  const reply=(status,data,headers={})=>new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json','Cache-Control':'no-store','X-Content-Type-Options':'nosniff',...headers}});
- if(!['teacher','pupil'].includes(role))return reply(404,{error:'Niet gevonden.'});
+ if(!['teacher','pupil','board'].includes(role))return reply(404,{error:'Niet gevonden.'});
+ if(role==='board'&&request.method!=='GET')return reply(403,{error:'Alleen de leerkracht bedient het digibord.'});
  const identity=request.headers.get('oai-authenticated-user-id');
  if(teacher&&!identity)return reply(401,{error:'Meld je aan als leerkracht.'});
  const owner=teacher?await hash(identity):null,session=request.headers.get('X-Session'),device=request.headers.get('X-Device')||'';
@@ -20,7 +21,7 @@ async function fetchApi(request,env,ctx){const url=new URL(request.url),role=url
   const raw=await request.text();if(raw.length>7000000)return reply(413,{error:'Bestand te groot.'});body=JSON.parse(raw);
  }
  const {action,payload={}}=body;
- const allowed=teacher?['start','end','round','key','grade','release']:['claim','answer','draft'];
+ const allowed=teacher?['start','end','round','key','grade','release','present']:['claim','answer','draft'];
  if(action&&!allowed.includes(action))return reply(403,{error:'Niet toegestaan.'});
  if(action==='start'){
   const roster=cleanRoster(payload.roster),s=createState(roster),id=random();act(s,'start',{session:id});
@@ -46,10 +47,14 @@ async function fetchApi(request,env,ctx){const url=new URL(request.url),role=url
   }
   if(request.method==='GET'){
    if(historical){s.liveRound=s.round;s.round=historical.round;s.claims=Object.fromEntries(historical.present.map(id=>[id,true]));s.isHistory=true;}
-   return reply(200,teacher?s:pupilView(s,device),{ETag:tag});
+   return reply(200,teacher?s:pupilView(s,device,role==='board'),{ETag:tag});
   }
   if(action==='end'){await env.DB.prepare('DELETE FROM sessions WHERE id=? AND owner=?').bind(row.id,owner).run();return reply(200,{ok:true});}
   if(action==='round'&&payload.images?.some(x=>x&&!imageValid(x)))throw Error('Ongeldig antwoordplaatje.');
+  if(action==='present'&&payload.id!==null&&payload.round!==s.round?.id){
+   const h=s.history.find(h=>h.round.id===payload.round);
+   if(h){h.answers={};const old=await env.DB.prepare('SELECT student,value,grade FROM answers WHERE session=? AND round=?').bind(row.id,payload.round).all();for(const a of old.results)h.answers[a.student]={value:JSON.parse(a.value),grade:a.grade};}
+  }
   act(s,action,payload,device);
   const answers=s.answers,drafts=s.drafts;delete s.answers;delete s.drafts;
   for(const h of s.history)delete h.answers;
