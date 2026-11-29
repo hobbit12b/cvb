@@ -84,5 +84,5 @@ export default {async fetch(request,env,ctx){try{
  const url=new URL(request.url);if(url.pathname.startsWith('/api/'))return await fetchApi(request,env,ctx);
  const name=url.pathname==='/'?'index.html':url.pathname.slice(1),asset=ASSETS[name];
  if(!asset)return new Response('Niet gevonden',{status:404});
- return new Response(asset.content,{headers:{'Content-Type':asset.type,'Cache-Control':'no-cache','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; frame-src 'self'; base-uri 'self'; form-action 'self'"}});
+ return new Response(asset.base64?Uint8Array.from(atob(asset.content),c=>c.charCodeAt(0)):asset.content,{headers:{'Content-Type':asset.type,'Cache-Control':'no-cache','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; frame-src 'self'; media-src 'self' blob:; base-uri 'self'; form-action 'self'"}});
  }catch(e){return new Response(JSON.stringify({error:e.message||'Er ging iets mis.'}),{status:400,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});}}};
