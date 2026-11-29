@@ -42,3 +42,6 @@ De eerdere lokale versie had zes geslaagde automatische tests en browsercontrole
 - Foto: cameraknop toonde demo-opname met zes blokjes, vooraf zichtbaar in docenttegel; pas na versturen verhoogde het aantal van 7 naar 8. Beide foto-acties zonder zichtbare tekst.
 - De daadwerkelijke Excel-bestandskiezer moet op de leerkrachtlaptop nog worden beproefd; het echte leerlingbestand is niet gepubliceerd of in tests opgenomen.
 - Pinch/dubbeltik wordt op leerlingpagina's tegengehouden; echte Safari-multitouch, iPad-rotatie en cameratoestemming blijven schooltests.
+
+## Excel-reparatie
+Het opgeslagen schoolbestand bevat 23 namen, 12 kruisjes in D, 11 in E en 23 in F. Een leeg pictonummer blokkeerde de import. De regressietest gebruikt dezelfde rijen met vervangen namen en zonder pictobeschrijvingen. Verwacht: 23 leerlingen, groepen 12/11/23, één nog te kiezen icoon. Ook afzonderlijke groepskruisjes, meerdere soorten kruisjes en een bestand zonder koprij worden gecontroleerd.

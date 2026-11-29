@@ -14,7 +14,23 @@ test('Excel import uses named columns, icon numbers and selected group',async()=
  assert.deepEqual(selectRosterGroup(parsed,'Groep 1').map(p=>[p.name,p.number]),[['Voorbeeld A',34]]);
  assert.equal(selectRosterGroup(parsed,'Groep 1-2').length,2);
  assert.throws(()=>readRosterRows([rows[0],['Naam',43]]),/Rij 2/);
- assert.throws(()=>readRosterRows([['Naam','Picto']]),/Naam leerling/);
+ assert.throws(()=>readRosterRows([['Naam','Picto']]),/geen leerlingen/);
+});
+test('school layout: 23 pupils, independent group crosses and one missing icon',async()=>{
+ const rows=JSON.parse(await readFile(new URL('./fixtures/roster-anonymous.json',import.meta.url),'utf8'));
+ const parsed=readRosterRows(rows);
+ assert.equal(parsed.pupils.length,23);
+ assert.equal(selectRosterGroup(parsed,'Groep 1').length,12);
+ assert.equal(selectRosterGroup(parsed,'Groep 2').length,11);
+ assert.equal(selectRosterGroup(parsed,'Groep 1-2').length,23);
+ assert.equal(parsed.pupils.filter(p=>p.number===null).length,1);
+ assert.equal(parsed.pupils[8].number,null);
+ assert.equal(parsed.pupils[0].number,34);
+ const varied=readRosterRows([['Naam','Icoon','','1','2','1-2'],['A','','','×','','X'],['B',2,'','','✕',''],['C',3,'','','','☒']]);
+ assert.deepEqual(selectRosterGroup(varied,'Groep 1').map(p=>p.name),['A']);
+ assert.deepEqual(selectRosterGroup(varied,'Groep 2').map(p=>p.name),['B']);
+ assert.deepEqual(selectRosterGroup(varied,'Groep 1-2').map(p=>p.name),['A','C']);
+ assert.equal(readRosterRows([['Zonder kop',4,'','x','','x']]).pupils.length,1);
 });
 test('unknown is received once, never correct or counted as a wrong answer in history',()=>{
  const s=createState(demoRoster());act(s,'start',{session:'test'});act(s,'claim',{id:'1'},'a');act(s,'claim',{id:'2'},'b');act(s,'round',{type:'choice',count:3});
