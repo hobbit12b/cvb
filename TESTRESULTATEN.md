@@ -45,3 +45,11 @@ De eerdere lokale versie had zes geslaagde automatische tests en browsercontrole
 
 ## Excel-reparatie
 Het opgeslagen schoolbestand bevat 23 namen, 12 kruisjes in D, 11 in E en 23 in F. Een leeg pictonummer blokkeerde de import. De regressietest gebruikt dezelfde rijen met vervangen namen en zonder pictobeschrijvingen. Verwacht: 23 leerlingen, groepen 12/11/23, één nog te kiezen icoon. Ook afzonderlijke groepskruisjes, meerdere soorten kruisjes en een bestand zonder koprij worden gecontroleerd.
+
+## Update 30 november: cijfers, fotoseries en vragenbestanden
+- Cloudtests controleren cijfers 0 t/m 10, vaste optie-identiteit bij wisselende plekken, antwoordsleutelcorrectie en een lege sleutel bij de volgende ronde.
+- Fotoseries: maximaal 1 t/m 5, gericht opnieuw maken vervangt één foto; pas versturen telt als antwoord. Arrays worden in de online database gecontroleerd bij tussenbeeld, inzending, historie en digibord.
+- Bestandsronde voor alle vijf antwoordvormen bewaart de instellingen en plaatjes en verwijdert niet-vraaggegevens. Ongeldige bestanden en grenzen worden geweigerd.
+- Browserdemo: vraag met 0/5/10 geopend; Ada koos 10 en kreeg in het docentoverzicht Goed bij sleutel 10. Digibord via Beheer geopend en de drie cijfers zichtbaar.
+- Browserdemo: maximum 5 ingesteld, vraag bewaard en heropend met maximum 5; vijf foto’s verzameld, toevoegknop verdween op de limiet, alle vijf verschenen bij Ada na één inzending.
+- Downloadknop leverde cvb-vragen.json op de computer op. Bestandsinhoud gecontroleerd: fotovraag, maximum 5. Browser-bestandskiezer voor terugimport en echte iPad-camera blijven op de schoolcomputer te controleren.
