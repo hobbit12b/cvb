@@ -41,7 +41,7 @@ async function fetchApi(request,env,ctx){const url=new URL(request.url),role=url
   if(request.method==='GET'&&request.headers.get('If-None-Match')===tag)return new Response(null,{status:304,headers:{ETag:tag,'Cache-Control':'no-store'}});
   if(teacher||action==='answer'||action==='draft'){
    const answers=await env.DB.prepare('SELECT student,value,grade FROM answers WHERE session=? AND round=?').bind(row.id,readRound).all();for(const a of answers.results)s.answers[a.student]={value:JSON.parse(a.value),grade:a.grade};
-   if(!historical){const drafts=await env.DB.prepare('SELECT student,value,seq FROM drafts WHERE session=? AND round=?').bind(row.id,readRound).all();for(const d of drafts.results)s.drafts[d.student]={value:d.value,seq:d.seq};}
+   if(!historical){const drafts=await env.DB.prepare('SELECT student,value,seq FROM drafts WHERE session=? AND round=?').bind(row.id,readRound).all();for(const d of drafts.results)s.drafts[d.student]={value:d.value.startsWith('[')?JSON.parse(d.value):d.value,seq:d.seq};}
   }else{
    const me=Object.keys(s.claims).find(id=>s.claims[id]===device);if(me&&s.round){const a=await env.DB.prepare('SELECT student FROM answers WHERE session=? AND round=? AND student=?').bind(row.id,s.round.id,me).first();if(a)s.answers[me]={value:null};}
   }
@@ -68,7 +68,7 @@ async function fetchApi(request,env,ctx){const url=new URL(request.url),role=url
   }
   if(action==='draft'){
    const id=Object.keys(s.claims).find(id=>s.claims[id]===device),d=drafts[id];
-   if(d)sql.push(env.DB.prepare('INSERT INTO drafts(session,round,student,value,seq) SELECT ?,?,?,?,? WHERE EXISTS(SELECT 1 FROM sessions WHERE id=? AND mutation=?) ON CONFLICT(session,round,student) DO UPDATE SET value=excluded.value,seq=excluded.seq WHERE excluded.seq>drafts.seq').bind(row.id,s.round.id,id,d.value,d.seq,row.id,mutation));
+   if(d)sql.push(env.DB.prepare('INSERT INTO drafts(session,round,student,value,seq) SELECT ?,?,?,?,? WHERE EXISTS(SELECT 1 FROM sessions WHERE id=? AND mutation=?) ON CONFLICT(session,round,student) DO UPDATE SET value=excluded.value,seq=excluded.seq WHERE excluded.seq>drafts.seq').bind(row.id,s.round.id,id,Array.isArray(d.value)?JSON.stringify(d.value):d.value,d.seq,row.id,mutation));
   }
   if(action==='answer'){
    const id=Object.keys(s.claims).find(id=>s.claims[id]===device),a=answers[id];
