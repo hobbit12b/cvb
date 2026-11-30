@@ -2,9 +2,12 @@ const clean = value => String(value ?? '').trim();
 export function readRosterRows(rows) {
   // The school workbook has a fixed A/B/D/E/F layout. Column C is descriptive.
   const nameColumn = 0, iconColumn = 1;
-  const groups = [{name:'Groep 1',index:3},{name:'Groep 2',index:4},{name:'Groep 1-2',index:5}];
   const first = rows.findIndex(row => row.some(v => clean(v)));
   const hasHeader = first >= 0 && /naam|leerling/i.test(clean(rows[first][0])) && /picto|icoon|nummer/i.test(clean(rows[first][1]));
+  const normalizeGroup = value => {const label=clean(value).replace(/[–—]/g,'-');return /^(groep\s*)?(1|2|1\s*-\s*2)$/i.test(label)?'Groep '+label.replace(/^groep\s*/i,'').replace(/\s/g,''):label;};
+  const groups = hasHeader ? rows[first].slice(3).map((value,i)=>({name:normalizeGroup(value),index:i+3})).filter(g=>g.name) : [{name:'Groep 1',index:3},{name:'Groep 2',index:4},{name:'Groep 1-2',index:5}];
+
+  if(new Set(groups.map(g=>g.name.toLowerCase())).size!==groups.length)throw Error('Geef iedere indeling een eigen kolomnaam.');
   const start = first < 0 ? rows.length : first + (hasHeader ? 1 : 0);
   const pupils = [];
   rows.slice(start).forEach((row, index) => {
@@ -16,6 +19,7 @@ export function readRosterRows(rows) {
     pupils.push({name, number, groups: memberships});
   });
   if (!pupils.length) throw Error('Dit werkblad bevat geen leerlingen.');
+  if(!groups.length)throw Error('Geen indelingen gevonden. Zet vanaf kolom D de naam van iedere indeling bovenaan en kruisjes bij de leerlingen.');
   if (pupils.length > 100) throw Error('Open maximaal 100 leerlingen tegelijk.');
   return {pupils, groups: groups.map(g => g.name)};
 }

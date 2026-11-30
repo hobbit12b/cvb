@@ -19,6 +19,8 @@ jobs:
         with:
           node-version: '24'
       - run: node --check public/app.js && node --check worker/index.js && node --test tests/*.test.mjs
+      - run: pwsh -File scripts/build-online.ps1
+      - run: node --check dist/server/index.js
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

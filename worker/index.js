@@ -1,3 +1,4 @@
+import {getAccount,accountApi} from './auth.js';
 import {createState,act,pupilView} from '../public/core.js';
 const random=()=>Array.from(crypto.getRandomValues(new Uint8Array(24)),x=>x.toString(16).padStart(2,'0')).join('');
 const hash=async s=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s))),x=>x.toString(16).padStart(2,'0')).join('');
@@ -7,7 +8,7 @@ async function fetchApi(request,env,ctx){const url=new URL(request.url),role=url
  const reply=(status,data,headers={})=>new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json','Cache-Control':'no-store','X-Content-Type-Options':'nosniff',...headers}});
  if(!['teacher','pupil','board'].includes(role))return reply(404,{error:'Niet gevonden.'});
  if(role==='board'&&request.method!=='GET')return reply(403,{error:'Alleen de leerkracht bedient het digibord.'});
- const identity=request.headers.get('oai-authenticated-user-id');
+ const account=teacher?await getAccount(request,env):null;const identity=account?'cvb-account:'+account.id:request.headers.get('oai-authenticated-user-id');
  if(teacher&&!identity)return reply(401,{error:'Meld je aan als leerkracht.'});
  const owner=teacher?await hash(identity):null,session=request.headers.get('X-Session'),device=request.headers.get('X-Device')||'';
  if(!teacher&&!/^[a-zA-Z0-9-]{20,100}$/.test(device))return reply(400,{error:'Ongeldige apparaatcode.'});
@@ -21,17 +22,17 @@ async function fetchApi(request,env,ctx){const url=new URL(request.url),role=url
   const raw=await request.text();if(raw.length>7000000)return reply(413,{error:'Bestand te groot.'});body=JSON.parse(raw);
  }
  const {action,payload={}}=body;
- const allowed=teacher?['start','end','round','key','grade','release','present']:['claim','answer','draft'];
+ const allowed=teacher?['start','end','round','key','grade','release','present','roster']:['claim','answer','draft'];
  if(action&&!allowed.includes(action))return reply(403,{error:'Niet toegestaan.'});
- if(action==='start'){
-  const roster=cleanRoster(payload.roster),s=createState(roster),id=random();act(s,'start',{session:id});
+ if(action==='roster'){if(!account)return reply(401,{error:'Log in met je cvb-account.'});const roster=Array.isArray(payload.roster)&&!payload.roster.length?[]:cleanRoster(payload.roster);const data=JSON.stringify(roster);if(data.length>1700000)return reply(400,{error:'De klasiconen zijn samen te groot.'});await env.DB.prepare('UPDATE accounts SET roster=? WHERE id=?').bind(data,account.id).run();return reply(200,{ok:true});}if(action==='start'){
+  const roster=cleanRoster(account?JSON.parse((await env.DB.prepare('SELECT roster FROM accounts WHERE id=?').bind(account.id).first()).roster):payload.roster),s=createState(roster),id=random();act(s,'start',{session:id});
   if(JSON.stringify(s).length>1700000)return reply(400,{error:'Klasiconen samen te groot. Kies kleinere plaatjes.'});
   const existing=await env.DB.prepare('SELECT id FROM sessions WHERE owner=? AND expires>?').bind(owner,now).first();if(existing)return reply(409,{error:'Er is al een les actief. Beëindig die eerst.'});
   await env.DB.prepare('INSERT INTO sessions(id,owner,state,expires) VALUES(?,?,?,?)').bind(id,owner,JSON.stringify(s),now+12*60*60*1000).run();return reply(200,{ok:true});
  }
  for(let attempt=0;attempt<10;attempt++){
   const row=await env.DB.prepare(teacher?'SELECT * FROM sessions WHERE owner=? AND expires>?':'SELECT * FROM sessions WHERE id=? AND expires>?').bind(teacher?owner:session,now).first();
-  if(!row)return teacher?reply(200,createState()):reply(410,{error:'Deze les is beëindigd of verlopen. Scan de nieuwe QR-code.'});
+  if(!row)return teacher?reply(200,createState(account?JSON.parse((await env.DB.prepare('SELECT roster FROM accounts WHERE id=?').bind(account.id).first()).roster):[])):reply(410,{error:'Deze les is beëindigd of verlopen. Scan de nieuwe QR-code.'});
   const s=JSON.parse(row.state);s.answers={};s.drafts={};s.history??=[];
   const requestedRound=teacher&&request.method==='GET'?Number(url.searchParams.get('round')||0):0;
   const historical=requestedRound&&requestedRound!==s.round?.id?s.history.find(h=>h.round.id===requestedRound):null;
@@ -81,7 +82,7 @@ async function fetchApi(request,env,ctx){const url=new URL(request.url),role=url
  return reply(503,{error:'Even druk. Het antwoord wordt opnieuw geprobeerd.'});
 }
 export default {async fetch(request,env,ctx){try{
- const url=new URL(request.url);if(url.pathname.startsWith('/api/'))return await fetchApi(request,env,ctx);
+ const url=new URL(request.url);if(url.pathname.startsWith('/api/account/'))return await accountApi(request,env,ctx);if(url.pathname.startsWith('/api/'))return await fetchApi(request,env,ctx);
  const name=url.pathname==='/'?'index.html':url.pathname.slice(1),asset=ASSETS[name];
  if(!asset)return new Response('Niet gevonden',{status:404});
  return new Response(asset.base64?Uint8Array.from(atob(asset.content),c=>c.charCodeAt(0)):asset.content,{headers:{'Content-Type':asset.type,'Cache-Control':'no-cache','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; frame-src 'self'; media-src 'self' blob:; base-uri 'self'; form-action 'self'"}});

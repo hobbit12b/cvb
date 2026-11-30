@@ -38,3 +38,27 @@ test('unknown is received once, never correct or counted as a wrong answer in hi
  assert.equal(s.answers['1'].value,'unknown');assert.equal(summary(s).received.length,1);assert.equal(summary(s).good.length,0);assert.deepEqual(summary(s).waiting.map(p=>p.id),['2']);assert.equal(pupilView(s,'a').sent,true);
  act(s,'key',{key:2});assert.equal(summary(s).good.length,0);act(s,'round',{type:'blocks',count:20});assert.deepEqual(s.history[0].wrongIds,[]);assert.throws(()=>act(s,'answer',{round:2,value:'unknown'},'a'),/Ongeldig/);
 });
+
+test('indelingen follow workbook headers and independent crosses',()=>{
+ const parsed=readRosterRows([['Naam','Pictonummer','','Rekenen','Taal','','Extra instructie'],['A',1,'','x','','','x'],['B',2,'','','x','','x']]);
+ assert.deepEqual(parsed.groups,['Rekenen','Taal','Extra instructie']);
+ assert.deepEqual(selectRosterGroup(parsed,'Rekenen').map(p=>p.name),['A']);
+ assert.deepEqual(selectRosterGroup(parsed,'Extra instructie').map(p=>p.name),['A','B']);
+ assert.throws(()=>readRosterRows([['Naam','Picto','','Groep 1','1'],['A',1]]),/eigen kolomnaam/);
+});
+
+test('import waits for explicit grouping, previews names and resets on worksheet change',async()=>{
+ const source=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
+ const functionText=source.slice(source.indexOf('async function importRosterFile'),source.indexOf("import {readRosterRows"));
+ const nodes=Object.fromEntries(['#import-sheet','#import-preview','#import-group','#import-pupils','#use-roster'].map(k=>[k,{value:'',innerHTML:'',disabled:false}]));
+ nodes['#import-sheet'].value='0';nodes['#import-preview'].querySelector=s=>nodes[s];
+ Object.defineProperty(nodes['#import-preview'],'innerHTML',{set(){nodes['#import-group'].value='';}});
+ let removed=false,rendered=false;const dialog={querySelector:s=>nodes[s],remove(){removed=true;}},parentNodes={'#import-summary':{},'#importroster':{value:'file'}};
+ const context=vm.createContext({window:{XLSX:{read:()=>({SheetNames:['Blad1','Blad2'],Sheets:{Blad1:rows,Blad2:rows}}),utils:{sheet_to_json:x=>x}}},modal:()=>dialog,readRosterRows,selectRosterGroup,esc:String,avatar:()=>'',sampleIcons:[{id:'34',image:'a'},{id:'18',image:'b'}],uid:()=>String(Math.random()),toast:message=>{throw Error(message);},draftRoster:null});
+ vm.runInContext(functionText,context);
+ await context.importRosterFile({name:'test.xlsx',size:10,arrayBuffer:async()=>new ArrayBuffer(0)},{querySelector:s=>parentNodes[s]},()=>{rendered=true;});
+ assert.equal(nodes['#use-roster'].disabled,true);
+ nodes['#import-group'].value='Groep 2';nodes['#import-group'].onchange();assert.equal(nodes['#use-roster'].disabled,false);assert.match(nodes['#import-pupils'].innerHTML,/Voorbeeld B/);assert.doesNotMatch(nodes['#import-pupils'].innerHTML,/Voorbeeld A/);
+ nodes['#import-sheet'].value='1';nodes['#import-sheet'].onchange();assert.equal(nodes['#use-roster'].disabled,true);
+ nodes['#import-group'].value='Groep 1-2';nodes['#import-group'].onchange();nodes['#use-roster'].onclick();assert.equal(context.draftRoster.length,2);assert.equal(removed,true);assert.equal(rendered,true);
+});

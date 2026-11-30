@@ -9,7 +9,7 @@ function database(){
  db.exec('PRAGMA foreign_keys=ON');
  db.exec(readFileSync(new URL('../drizzle/0000_sessions.sql',import.meta.url),'utf8'));
  db.exec(readFileSync(new URL('../drizzle/0001_live_drafts.sql',import.meta.url),'utf8'));
- const prepare=sql=>{
+ db.exec(readFileSync(new URL('../drizzle/0002_accounts.sql',import.meta.url),'utf8'));const prepare=sql=>{
   let values=[];
   return {
    bind(...args){values=args;return this;},
@@ -100,4 +100,31 @@ test('online photo arrays survive draft storage, final answer and historical boa
  assert.equal((await call('pupil','answer',{round:1,value:photos})).status,200);assert.deepEqual((await call('teacher')).data.answers['1'].value,photos);
  await call('teacher','round',{type:'numbers',count:3,numbers:[0,5,10]});assert.deepEqual((await call('teacher',null,{},'?round=1')).data.answers['1'].value,photos);await call('teacher','present',{id:'1',round:1});assert.deepEqual((await call('board')).data.presentation.value,photos);
  await call('teacher','end');assert.equal((await DB.prepare('SELECT count(*) AS n FROM drafts').first()).n,0);await Promise.all(cleanup);DB.close();
+});
+
+test('account isolation, persistent roster, recovery, logout and CSRF',async()=>{
+ const DB=database(),cleanup=[],ctx={waitUntil(p){cleanup.push(p);}},env={DB};
+ const call=async(path,payload,cookie='',origin='https://cvb.example')=>{const r=await worker.fetch(new Request('https://cvb.example/api/'+path,{method:payload?'POST':'GET',headers:{Origin:origin,'Content-Type':'application/json',Cookie:cookie},...(payload?{body:JSON.stringify(payload)}:{})}),env,ctx);return {status:r.status,data:await r.json(),cookie:(r.headers.get('Set-Cookie')||'').split(';')[0],fullCookie:r.headers.get('Set-Cookie')};};
+ const password='Fictieve testzin 123!',email='teacher-a@example.test';
+ assert.equal((await call('account/register',{email,password},'','https://evil.example')).status,403);
+ const a=await call('account/register',{email,password});assert.equal(a.status,201);assert.match(a.fullCookie,/Secure; HttpOnly; SameSite=Strict/);assert.equal(a.data.recovery.length,64);
+ const b=await call('account/register',{email:'teacher-b@example.test',password});assert.equal(b.status,201);assert.notEqual(a.data.id,b.data.id);
+ const stored=await DB.prepare('SELECT password_hash,salt,recovery_hash FROM accounts WHERE id=?').bind(a.data.id).first();assert.notEqual(stored.password_hash,password);assert.notEqual(stored.recovery_hash,a.data.recovery);
+ const {scryptSync}=await import('node:crypto');assert.equal(stored.password_hash,scryptSync(password,stored.salt,32,{N:16384,r:8,p:5}).toString('hex'));
+ assert.equal((await call('teacher',{action:'roster',payload:{roster:demoRoster()}},a.cookie)).status,200);
+ assert.equal((await call('teacher',null,a.cookie)).data.roster.length,22);assert.equal((await call('teacher',null,b.cookie)).data.roster.length,0);
+ assert.equal((await call('teacher',{action:'start',payload:{}},a.cookie)).status,200);assert.ok((await call('teacher',null,a.cookie)).data.session);assert.equal((await call('teacher',null,b.cookie)).data.session,null);
+ assert.equal((await call('teacher')).status,401);
+ assert.equal((await call('account/login',{email,password:'Wrong password 123'})).status,401);
+ const login=await call('account/login',{email:email.toUpperCase(),password});assert.equal(login.status,200);assert.equal((await call('teacher',null,login.cookie)).data.roster.length,22);
+ assert.equal((await call('account/recover',{email,password:'New test phrase 123!',recovery:'wrong'})).status,401);
+ const recovered=await call('account/recover',{email,password:'New test phrase 123!',recovery:a.data.recovery});assert.equal(recovered.status,200);assert.notEqual(recovered.data.recovery,a.data.recovery);
+ assert.equal((await call('account/me',null,a.cookie)).status,401);assert.equal((await call('account/me',null,login.cookie)).status,401);
+ assert.equal((await call('account/recover',{email,password,recovery:a.data.recovery})).status,401);
+ assert.equal((await call('account/password',{password,currentPassword:'wrong'},recovered.cookie)).status,401);
+ const changed=await call('account/password',{password,currentPassword:'New test phrase 123!'},recovered.cookie);assert.equal(changed.status,200);assert.equal((await call('account/me',null,recovered.cookie)).status,401);
+ assert.equal((await call('account/logout',{},changed.cookie)).status,200);assert.equal((await call('teacher',null,changed.cookie)).status,401);
+ for(let i=0;i<13;i++)await call('account/login',{email:'limit@example.test',password:'short'});
+ assert.equal((await call('account/login',{email:'limit@example.test',password:'short'})).status,429);
+ await Promise.all(cleanup);DB.close();
 });
