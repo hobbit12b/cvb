@@ -5,7 +5,7 @@ export function validateQuestion(value){
  if(!Array.isArray(value.images||[])||(value.images||[]).length>4||(value.images||[]).some(x=>typeof x!=='string'||x.length>1500000||!/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(x)))throw Error('Ongeldige antwoordplaatjes.');
  const s=createState();act(s,'start',{session:'validate'});act(s,'round',value);
  const {type,count,numbers,maxPhotos,shuffle,images,prompt}=s.round;
- return {type,count,numbers,maxPhotos,shuffle,images,prompt};
+ return {type,count,numbers,maxPhotos,shuffle,images,prompt,...(s.round.rangeMax!==undefined?{rangeMax:s.round.rangeMax,includeZero:s.round.includeZero}:{})};
 }
 export function readQuestionFile(text){
  if(text.length>8000000)throw Error('Het vragenbestand is te groot (maximaal 8 MB).');
