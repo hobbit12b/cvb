@@ -18,10 +18,10 @@ for(const rangeMax of numberRanges)for(const includeZero of [false,true])test('n
  const next=controls(expected.length);bindNumberSelection(next.root,{...q,id:2},()=>assert.fail('stale selection'));next.confirm.onclick();assert.equal(next.confirm.disabled,true);
  const h=await harness();try{await h.call('teacher','start');const state=(await h.call('teacher')).data;await h.call('teacher','round',q);
  const pupilRound=(await h.call('pupil')).data.round;assert.deepEqual(pupilRound.numbers,expected);assert.equal(pupilRound.rangeMax,rangeMax);
- for(let i=0;i<expected.length;i++){const device='number-device-'+i;await h.call('pupil','claim',{id:state.roster[i].id},{device});assert.equal((await h.call('pupil','answer',{round:1,value:i},{device})).status,200);}
+ for(let i=0;i<expected.length;i++){const device='number-device-fixture-'+i;await h.call('pupil','claim',{id:state.roster[i].id},{device});assert.equal((await h.call('pupil','answer',{round:1,value:i},{device})).status,200);}
  const t=(await h.call('teacher')).data;for(let i=0;i<expected.length;i++){const answer=t.answers[state.roster[i].id];assert.equal(t.round.numbers[answer.value],expected[i]);}
- await h.call('teacher','round',q);assert.equal((await h.call('pupil','answer',{round:2,value:expected.length},{device:'number-device-0'})).status,400);
- await h.call('teacher','key',{key:0});await h.call('pupil','answer',{round:2,value:0},{device:'number-device-0'});const zero=(await h.call('teacher')).data;assert.equal(zero.answers[state.roster[0].id].value,0);assert.equal(zero.round.key,0);
+ await h.call('teacher','round',q);assert.equal((await h.call('pupil','answer',{round:2,value:expected.length},{device:'number-device-fixture-0'})).status,400);
+ await h.call('teacher','key',{key:0});await h.call('pupil','answer',{round:2,value:0},{device:'number-device-fixture-0'});const zero=(await h.call('teacher')).data;assert.equal(zero.answers[state.roster[0].id].value,0);assert.equal(zero.round.key,0);
  }finally{await h.close();}
 });
 test('legacy numeric questions preserve their original options; invalid ranges rejected',()=>{
