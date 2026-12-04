@@ -1,5 +1,7 @@
 # cvb — online instructiecheck voor groep 1–2
 
+> Ontwikkeltak privacy-lifecycle: nog niet gepubliceerd. Lees [privacyonderzoek](docs/PRIVACY-UPGRADE.md), [testbewijs](docs/PRIVACY-TESTRESULTATEN.md) en [publicatievoorwaarden](docs/MIGRATIE-EN-PUBLICATIE.md). De zelfstandige opruimtaak moet op de hosting nog worden ingericht en bewezen; deze tak is nog niet productierijp.
+
 Startpagina en fictieve demo: https://hobbit12b.github.io/cvb/
 
 Browserklas: https://cvb-klas.dennisdelphine.chatgpt.site/app.html?role=teacher
@@ -43,9 +45,9 @@ Automatische blokjestelling is **niet ingebouwd**. [Het onderzoek](ONDERZOEK-LOK
 
 Het compacte leerkrachtoverzicht toont alle leerlingen. Fout en Nog geen antwoord lichten de betreffende tegels uit. Een oranje ! met een aantal betekent zoveel eerdere vragen fout binnen deze les, geen permanente leerlingbeoordeling.
 
-Bij tekenen worden tussenbeelden ongeveer elke seconde en bij het optillen van de vinger verzonden. Een gemaakte foto verschijnt na het voorbereiden van de afbeelding. Dit is geen live camerastream. Een stippelrand betekent bezig; een dikke rand betekent definitief verstuurd. Tussenbeelden tellen niet als ontvangen antwoord. Nog nakijken betekent: wel verstuurd, nog niet door de leerkracht beoordeeld.
+Bij tekenen worden tussenbeelden ongeveer elke seconde en bij het optillen van de vinger verzonden. Een gemaakte foto blijft uitsluitend op de iPad tot het kind op Versturen drukt. Camera staat standaard uit en vraagt toestemming van de leerkracht per les of vraag. Dit is geen live camerastream. Een stippelrand betekent bezig; een dikke rand betekent definitief verstuurd. Tussenbeelden tellen niet als ontvangen antwoord. Nog nakijken betekent: wel verstuurd, nog niet door de leerkracht beoordeeld.
 
-Bekijken wisselt tussen de huidige en vorige vragen. Leerlingen blijven bij de huidige vraag. De oude antwoorden zijn alleen terug te lezen. Bij Les beëindigen verdwijnen alle sessie-antwoorden, tussenbeelden en geschiedenis. Verlopen lessen zijn na 12 uur niet meer toegankelijk en worden bij een volgend API-verzoek opgeruimd.
+Bekijken wisselt tussen de huidige en vorige vragen. Leerlingen blijven bij de huidige vraag. De oude antwoorden zijn alleen terug te lezen. Bij Les beëindigen verdwijnen alle sessie-antwoorden, tussenbeelden en geschiedenis. Een les verloopt na twee uur; alleen de leerkracht kan bewust 30 of 60 minuten verlengen. De nieuwe server blokkeert verlopen lessen en bevat een zelfstandige opruimhandler. Activering van een minuutplanning op de hosting is een verplichte, nog open publicatievoorwaarde. Een aanvraag alleen bewijst geen zelfstandige verwijdering.
 
 Bewaarde vragen → Vraag voorbereiden laat je keuzevragen met tekst en plaatjes opslaan in deze browser. Open een bewaarde vraag en kies Open vraag. Kies daarna de juiste optie. Nog zo’n vraag begint steeds zonder antwoordsleutel. Bewaarde vragen blijven na de les staan. Verwijderen van browsergegevens verwijdert ook de bibliotheek.
 
