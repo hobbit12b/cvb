@@ -67,14 +67,14 @@ test('teacher sends only selected work to the board, stops sharing and can selec
  await call('teacher','end');assert.equal((await call('board')).status,410);
  await Promise.all(cleanup);DB.close();
 });
-test('online photo arrays survive draft storage, final answer and historical board display',async()=>{
+test('online photo drafts are rejected; confirmed series survives historical board display',async()=>{
  const DB=database(),cleanup=[],ctx={waitUntil(p){cleanup.push(p);}},env={DB};let session='';
  const call=async(role,action,payload={},query='')=>{const headers={'Content-Type':'application/json','X-Device':'series-test-00000000000000000','X-Session':session,Origin:'https://cvb.example'};if(role==='teacher')headers['oai-authenticated-user-id']='series-teacher';const response=await worker.fetch(new Request('https://cvb.example/api/'+role+query,{method:action?'POST':'GET',headers,...(action?{body:JSON.stringify({action,payload})}:{})}),env,ctx);return {status:response.status,data:await response.json()};};
  await call('teacher','start',{roster:demoRoster()});session=(await call('teacher')).data.session;await call('pupil','claim',{id:'1'});await call('teacher','round',{type:'photo',count:20,maxPhotos:5});
  const photos=Array(5).fill('data:image/jpeg;base64,AAAA');assert.equal((await call('pupil','draft',{round:1,value:photos,seq:1})).status,400);assert.equal((await call('teacher')).data.drafts['1'],undefined);assert.equal((await call('pupil')).data.drafts,undefined);
  assert.equal((await call('teacher','present',{id:'1',round:1})).status,400);
  assert.equal((await call('pupil','answer',{round:1,value:photos})).status,200);assert.deepEqual((await call('teacher')).data.answers['1'].value,photos);
- await call('teacher','round',{type:'numbers',count:3,numbers:[0,5,10]});assert.deepEqual((await call('teacher',null,{},'?round=1')).data.answers['1'].value,photos);assert.equal((await call('teacher','present',{id:'1',round:1})).status,400);
+ await call('teacher','round',{type:'numbers',count:3,numbers:[0,5,10]});assert.deepEqual((await call('teacher',null,{},'?round=1')).data.answers['1'].value,photos);assert.equal((await call('teacher','present',{id:'1',round:1})).status,200);assert.deepEqual((await call('board')).data.presentation.value,photos);
  await call('teacher','end');assert.equal((await DB.prepare('SELECT count(*) AS n FROM drafts').first()).n,0);await Promise.all(cleanup);DB.close();
 });
 

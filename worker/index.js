@@ -75,6 +75,12 @@ async function fetchApi(request,env,ctx){const url=new URL(request.url),role=url
   if(action!=='draft')s.pupilRevision=(s.pupilRevision||0)+1;
   const mutation=random();
   const sql=[env.DB.prepare(`UPDATE sessions SET state=?,revision=revision+1,mutation=? WHERE id=? AND revision=? AND expires>${SQL_NOW} AND lifecycle_epoch=?`).bind(JSON.stringify(s),mutation,row.id,row.revision,epoch)];
+  if(action==='answer'||action==='draft'){
+   // Independent pupil writes must not contend on the entire class revision.
+   // SQL rechecks round, device claim, camera permission and expiry at commit time.
+   const id=Object.keys(s.claims).find(id=>s.claims[id]===device);
+   sql[0]=env.DB.prepare(`UPDATE sessions SET revision=revision+1,mutation=?,state=CASE WHEN ?=1 THEN json_set(state,'$.pupilRevision',coalesce(json_extract(state,'$.pupilRevision'),0)+1) ELSE state END WHERE id=? AND lifecycle_epoch=? AND expires>${SQL_NOW} AND json_extract(state,'$.round.id')=? AND json_extract(state,?)=? AND (json_extract(state,'$.round.type')!='photo' OR json_extract(state,'$.round.cameraEnabled')=1)`).bind(mutation,action==='answer'?1:0,row.id,epoch,s.round.id,'$.claims."'+id+'"',device);
+  }
   if(action==='round')sql.push(env.DB.prepare('DELETE FROM drafts WHERE session=? AND EXISTS(SELECT 1 FROM sessions WHERE id=? AND mutation=?)').bind(row.id,row.id,mutation));
   if(action==='release'){
    sql.push(env.DB.prepare('DELETE FROM answers WHERE session=? AND round=? AND student=? AND EXISTS(SELECT 1 FROM sessions WHERE id=? AND mutation=?)').bind(row.id,s.round?.id||0,payload.id,row.id,mutation));

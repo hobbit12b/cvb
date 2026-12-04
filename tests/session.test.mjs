@@ -28,7 +28,7 @@ test('echte HTTP-server: twee iPads, autorisatie, gelijktijdige claim, privacy e
  const dir=await mkdtemp(path.join(os.tmpdir(),'kring-test-'));const a=await makeServer({dataDir:dir,port:0});await a.listen();t.after(async()=>{await new Promise(resolve=>a.server.close(resolve));await rm(dir,{recursive:true,force:true});});
  const base=`http://127.0.0.1:${a.server.address().port}`;
  const login=await fetch(base+'/login?key='+a.secret,{redirect:'manual'});const cookie=login.headers.get('set-cookie').split(';')[0];
- const req=async(role,action,payload={},device='device-12345678901234567890',cookieValue=cookie)=>{const response=await fetch(base+'/api/'+role,{method:action?'POST':'GET',headers:{'Content-Type':'application/json','Cookie':cookieValue,'X-Session':a.state.session||'ended','X-Device':device},...(action?{body:JSON.stringify({action,payload})}:{})});return {status:response.status,body:await response.json()};};
+ const req=async(role,action,payload={},device='device-12345678901234567890',cookieValue=cookie)=>{const response=await fetch(base+'/api/'+role,{method:action?'POST':'GET',headers:{Origin:base,'Content-Type':'application/json','Cookie':cookieValue,'X-Session':a.state.session||'ended','X-Device':device},...(action?{body:JSON.stringify({action,payload})}:{})});return {status:response.status,body:await response.json()};};
  assert.equal((await req('teacher',null,{},'', '')).status,403);
  assert.equal((await fetch(base+'/api/teacher/icons')).status,403);
  const first=await fetch(base+'/api/teacher',{headers:{Cookie:cookie}});const tag=first.headers.get('ETag');assert.ok(tag);await first.json();const unchanged=await fetch(base+'/api/teacher',{headers:{Cookie:cookie,'If-None-Match':tag}});assert.equal(unchanged.status,304);
@@ -57,4 +57,9 @@ test('publieke pagina’s hebben lokale scripts en styles; offline QR-generator 
  const {runInNewContext}=await import('node:vm');const sandbox={};runInNewContext(await readFile(new URL('../public/vendor/qrcode.js',import.meta.url),'utf8'),sandbox);const qr=sandbox.qrcode(0,'M');qr.addData('http://192.168.1.10:3210/app.html?role=pupil&session=test');qr.make();assert.ok(qr.getModuleCount()>20);assert.match(qr.createSvgTag(),/<svg/);
  for(const file of ['index.html','app.html','handleiding.html']){const html=await readFile(new URL('../public/'+file,import.meta.url),'utf8');assert.doesNotMatch(html,/<script[^>]+src=["']https?:/);assert.doesNotMatch(html,/<link[^>]+href=["']https?:/);assert.doesNotMatch(html,/(?:src|href)=["']\/(?!\/)/);}
  const js=await readFile(new URL('../public/app.js',import.meta.url),'utf8');assert.doesNotMatch(js,/fetch\(['"`]https?:/);assert.match(js,/capture="environment"/);
+});
+
+test('legacy local server expires without requests, clears memory and keeps roster file',async()=>{
+ const dir=await mkdtemp(path.join(os.tmpdir(),'cvb-expiry-'));const app=await makeServer({dataDir:dir,port:0,lessonLifetimeMs:80});await app.listen();
+ try{app.state.roster=demoRoster();act(app.state,'start',{session:'local-test'});app.state.expiresAt=Date.now()+80;act(app.state,'claim',{id:'1'},'dev');act(app.state,'round',{type:'draw',count:20});act(app.state,'draft',{round:1,value:'data:image/png;base64,AAAA',seq:1},'dev');await new Promise(r=>setTimeout(r,200));assert.equal(app.state.session,null);assert.deepEqual(app.state.drafts,{});assert.equal(app.state.roster.length,22);}finally{await new Promise(r=>app.server.close(r));await rm(dir,{recursive:true,force:true});}
 });

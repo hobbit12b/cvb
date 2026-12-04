@@ -28,3 +28,10 @@ test('late camera permission cannot reopen camera after a new round or removal',
  let resolve,stops=0;const h=harness(()=>new Promise(r=>{resolve=r;}));const opening=h.elements['camera-start'].onclick();h.context.drawCleanup();resolve({getTracks:()=>[{stop(){stops++;}}]});await opening;
  assert.equal(stops,1);assert.equal(h.elements['camera-live'].srcObject,null);assert.equal(h.drafts.length,0);assert.equal(h.answers.length,0);
 });
+
+test('discarded photos never reach transport, disabled camera and hidden permission stop streams',async()=>{
+ let stops=0;const h=harness(async()=>({getTracks:()=>[{stop(){stops++;}}]}));
+ await h.elements['camera-start'].onclick();h.elements.shutter.onclick();h.elements['remove-photo'].onclick();h.elements.submit.onclick();assert.equal(h.answers.length,0);assert.equal(h.drafts.length,0);
+ h.context.state.round.cameraEnabled=false;await h.elements['camera-start'].onclick();assert.equal(stops,1);
+ let resolve;const late=harness(()=>new Promise(r=>resolve=r));const opening=late.elements['camera-start'].onclick();late.context.document.hidden=true;resolve({getTracks:()=>[{stop(){stops++;}}]});await opening;assert.equal(stops,2);assert.equal(late.elements['camera-live'].srcObject,undefined);
+});

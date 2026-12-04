@@ -8,7 +8,7 @@ import {createState,act,pupilView} from './public/core.js';
 const root=path.dirname(fileURLToPath(import.meta.url));
 const nonce=()=>randomBytes(24).toString('hex');
 const imageOK=x=>typeof x==='string'&&x.length<1500000&&/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(x);
-export async function makeServer({dataDir=path.join(process.env.LOCALAPPDATA||path.join(os.homedir(),'.local','share'),'cvb'),port=3210}={}){
+export async function makeServer({dataDir=path.join(process.env.LOCALAPPDATA||path.join(os.homedir(),'.local','share'),'cvb'),port=3210,lessonLifetimeMs=7200000}={}){
  await mkdir(dataDir,{recursive:true});
  // Preserve a previously configured class and icon library after the product rename.
  if(process.env.LOCALAPPDATA&&dataDir===path.join(process.env.LOCALAPPDATA,'cvb')){
@@ -18,9 +18,12 @@ export async function makeServer({dataDir=path.join(process.env.LOCALAPPDATA||pa
  }
  let roster=[];try{roster=JSON.parse(await readFile(path.join(dataDir,'klas.json'),'utf8'));}catch(e){if(e.code!=='ENOENT')throw e;}
  const state=createState(roster),secret=nonce();let authCookie=nonce(),revision=0;
+ const expire=()=>{if(state.session&&Date.now()>=state.expiresAt){act(state,'end');state.expiresAt=null;revision++;}};
+ const expiryTimer=setInterval(expire,Math.min(1000,lessonLifetimeMs));expiryTimer.unref();
  const addresses=Object.values(os.networkInterfaces()).flat().filter(a=>a.family==='IPv4'&&!a.internal).map(a=>a.address);
  const server=http.createServer(async(req,res)=>{
   res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');
+  expire();
   const url=new URL(req.url,'http://localhost');
   const loopback=['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress);
   const teacher=loopback&&req.headers.cookie?.split('; ').includes('kringteacher='+authCookie);
@@ -47,11 +50,11 @@ export async function makeServer({dataDir=path.join(process.env.LOCALAPPDATA||pa
      return json(200,role==='teacher'?{...state,addresses,port:server.address().port}:pupilView(state,token));
     }
     if(req.method!=='POST')return json(405,{error:'Ongeldige methode.'});
-    if(req.headers.origin&&req.headers.origin!==`http://${req.headers.host}`)return json(403,{error:'Andere oorsprong geweigerd.'});
+    if(req.headers.origin!==`http://${req.headers.host}`)return json(403,{error:'Andere oorsprong geweigerd.'});
     if(req.headers['content-type']!=='application/json')return json(415,{error:'JSON vereist.'});
     let chunks=[],length=0;for await(const chunk of req){length+=chunk.length;if(length>7000000)return json(413,{error:'Bestand te groot.'});chunks.push(chunk);}
     const {action,payload={}}=JSON.parse(Buffer.concat(chunks).toString());
-    const allowed=role==='teacher'?['start','end','round','key','grade','release','roster']:['claim','answer'];
+    const allowed=role==='teacher'?['start','end','round','key','grade','release','roster','extend','camera']:['claim','answer','draft'];
     if(!allowed.includes(action))return json(403,{error:'Niet toegestaan.'});
     if(action==='roster'){
      if(state.session)throw Error('Beëindig eerst de les om de klaslijst te wijzigen.');
@@ -60,7 +63,8 @@ export async function makeServer({dataDir=path.join(process.env.LOCALAPPDATA||pa
      await writeFile(path.join(dataDir,'klas.json'),JSON.stringify(clean));state.roster=clean;
     }else{
      if(action==='round'&&payload.images?.some(x=>x&&!imageOK(x)))throw Error('Ongeldig antwoordplaatje.');
-     if(action==='start'){if(state.session)throw Error('Er is al een les actief.');payload.session=nonce();}
+     if(action==='extend'){if(!state.session||![30,60].includes(payload.minutes))return json(400,{error:'Kies een actieve les en 30 of 60 minuten.'});state.expiresAt+=payload.minutes*60000;revision++;return json(200,{ok:true});}
+     if(action==='start'){if(state.session)throw Error('Er is al een les actief.');payload.session=nonce();state.expiresAt=Date.now()+lessonLifetimeMs;}
      act(state,action,payload,token);
     }
     revision++;return json(200,{ok:true});
@@ -72,6 +76,7 @@ export async function makeServer({dataDir=path.join(process.env.LOCALAPPDATA||pa
    const contents=await readFile(filename);res.writeHead(200,{'Content-Type':mime[path.extname(filename)]||'application/octet-stream'});res.end(contents);
   }catch(e){json(e.code==='ENOENT'?404:400,{error:e.code==='ENOENT'?'Niet gevonden.':e.message});}
  });
+ server.on('close',()=>{clearInterval(expiryTimer);act(state,'end');});
  return {server,state,secret,dataDir,listen:()=>new Promise(resolve=>server.listen(port,'0.0.0.0',resolve))};
 }
 if(process.argv[1]===fileURLToPath(import.meta.url)){
