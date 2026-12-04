@@ -5,6 +5,7 @@ const random=()=>Array.from(crypto.getRandomValues(new Uint8Array(24)),x=>x.toSt
 const hash=async s=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s))),x=>x.toString(16).padStart(2,'0')).join('');
 const imageValid=x=>typeof x==='string'&&x.length<1500000&&/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(x);
 function cleanRoster(roster){if(!Array.isArray(roster)||!roster.length||roster.length>50)throw new InputError('Voeg 1 tot 50 leerlingen toe.');const ids=new Set();return roster.map(p=>{if(typeof p.id!=='string'||!p.id.match(/^[\w-]{1,80}$/)||ids.has(p.id)||typeof p.name!=='string'||!p.name.trim()||p.name.length>40)throw new InputError('Controleer de leerlingnamen.');ids.add(p.id);if(p.image&&!imageValid(p.image))throw new InputError('Ongeldig klasicoon.');return {id:p.id,name:p.name.trim(),icon:String(p.icon||'🌻').slice(0,8),...(p.image?{image:p.image}:{})};});}
+function readStoredAnswer(a){const v=JSON.parse(a.value);return v&&typeof v==='object'&&!Array.isArray(v)&&Array.isArray(v.cells)?{value:v.count,cells:v.cells,columns:v.columns,grade:a.grade}:{value:v,grade:a.grade};}
 async function fetchApi(request,env,ctx){const url=new URL(request.url),role=url.pathname.split('/')[2],teacher=role==='teacher',now=Date.now();
  const reply=(status,data,headers={})=>new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json','Cache-Control':'no-store','X-Content-Type-Options':'nosniff',...headers}});
  if(!['teacher','pupil','board'].includes(role))return reply(404,{error:'Niet gevonden.'});
@@ -54,7 +55,7 @@ async function fetchApi(request,env,ctx){const url=new URL(request.url),role=url
   const tag='"'+row.id+'-'+(teacher?row.revision:s.pupilRevision||0)+'-'+readRound+'"';
   if(request.method==='GET'&&request.headers.get('If-None-Match')===tag)return new Response(null,{status:304,headers:{ETag:tag,'Cache-Control':'no-store'}});
   if(teacher||action==='answer'||action==='draft'){
-   const answers=await env.DB.prepare('SELECT student,value,grade FROM answers WHERE session=? AND round=?'+(teacher?'':' AND student=?')).bind(row.id,readRound,...(teacher?[]:[Object.keys(s.claims).find(id=>s.claims[id]===device)||''])).all();for(const a of answers.results)s.answers[a.student]={value:JSON.parse(a.value),grade:a.grade};
+   const answers=await env.DB.prepare('SELECT student,value,grade FROM answers WHERE session=? AND round=?'+(teacher?'':' AND student=?')).bind(row.id,readRound,...(teacher?[]:[Object.keys(s.claims).find(id=>s.claims[id]===device)||''])).all();for(const a of answers.results)s.answers[a.student]=readStoredAnswer(a);
    if(!historical){const drafts=await env.DB.prepare('SELECT student,value,seq FROM drafts WHERE session=? AND round=?'+(teacher?'':' AND student=?')).bind(row.id,readRound,...(teacher?[]:[Object.keys(s.claims).find(id=>s.claims[id]===device)||''])).all();for(const d of drafts.results)s.drafts[d.student]={value:d.value.startsWith('[')?JSON.parse(d.value):d.value,seq:d.seq};}
   }else{
    const me=Object.keys(s.claims).find(id=>s.claims[id]===device);if(me&&s.round){const a=await env.DB.prepare('SELECT student FROM answers WHERE session=? AND round=? AND student=?').bind(row.id,s.round.id,me).first();if(a)s.answers[me]={value:null};}
@@ -73,7 +74,7 @@ async function fetchApi(request,env,ctx){const url=new URL(request.url),role=url
   }
   if(action==='present'&&payload.id!==null&&payload.round!==s.round?.id){
    const h=s.history.find(h=>h.round.id===payload.round);
-   if(h){h.answers={};const old=await env.DB.prepare('SELECT student,value,grade FROM answers WHERE session=? AND round=?').bind(row.id,payload.round).all();for(const a of old.results)h.answers[a.student]={value:JSON.parse(a.value),grade:a.grade};}
+   if(h){h.answers={};const old=await env.DB.prepare('SELECT student,value,grade FROM answers WHERE session=? AND round=?').bind(row.id,payload.round).all();for(const a of old.results)h.answers[a.student]=readStoredAnswer(a);}
   }
   act(s,action,payload,device);
   const answers=s.answers,drafts=s.drafts;delete s.answers;delete s.drafts;
@@ -99,7 +100,7 @@ async function fetchApi(request,env,ctx){const url=new URL(request.url),role=url
   }
   if(action==='answer'){
    const id=Object.keys(s.claims).find(id=>s.claims[id]===device),a=answers[id];
-   sql.push(env.DB.prepare('INSERT OR IGNORE INTO answers(session,round,student,value,grade) SELECT ?,?,?,?,? WHERE EXISTS(SELECT 1 FROM sessions WHERE id=? AND mutation=?)').bind(row.id,s.round.id,id,JSON.stringify(a.value),a.grade,row.id,mutation));
+   sql.push(env.DB.prepare('INSERT OR IGNORE INTO answers(session,round,student,value,grade) SELECT ?,?,?,?,? WHERE EXISTS(SELECT 1 FROM sessions WHERE id=? AND mutation=?)').bind(row.id,s.round.id,id,JSON.stringify(a.cells?{count:a.value,cells:a.cells,columns:a.columns}:a.value),a.grade,row.id,mutation));
    sql.push(env.DB.prepare('DELETE FROM drafts WHERE session=? AND round=? AND student=? AND EXISTS(SELECT 1 FROM sessions WHERE id=? AND mutation=?)').bind(row.id,s.round.id,id,row.id,mutation));
   }
   if(action==='grade')sql.push(env.DB.prepare('UPDATE answers SET grade=? WHERE session=? AND round=? AND student=? AND EXISTS(SELECT 1 FROM sessions WHERE id=? AND mutation=?)').bind(payload.grade,row.id,s.round.id,payload.id,row.id,mutation));

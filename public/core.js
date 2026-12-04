@@ -29,7 +29,8 @@ export function act(s,action,p={},token=''){
   const source=p.round===s.round.id?s:(s.history||[]).find(h=>h.round.id===p.round);
   const person=s.roster.find(x=>x.id===p.id),answer=source?.answers?.[p.id]||source?.drafts?.[p.id];
   if(!person||!answer)throw new InputError('Er is nog geen beeld om te tonen.');
-  s.presentation={student:p.id,name:person.name,type:source.round.type,numbers:source.round.numbers,value:structuredClone(answer.value),images:source.round.images,round:source.round.id,version:(s.presentation?.version||0)+1};return;
+  let value=answer.value;if(p.photoIndex!==undefined&&p.photoIndex!==null){const photos=Array.isArray(value)?value:[value];if(source.round.type!=='photo'||!Number.isInteger(p.photoIndex)||p.photoIndex<0||p.photoIndex>=photos.length)throw new InputError('Kies een geldige foto.');value=photos[p.photoIndex];}
+  s.presentation={count:source.round.count,cells:answer.cells?structuredClone(answer.cells):undefined,columns:answer.columns,photoIndex:p.photoIndex??null,student:p.id,name:person.name,type:source.round.type,numbers:source.round.numbers,value:structuredClone(value),images:source.round.images,round:source.round.id,version:(s.presentation?.version||0)+1};return;
  }
  if(action==='key'){if(p.key!==null&&(!Number.isInteger(p.key)||p.key<0||p.key> (['choice','numbers'].includes(s.round.type)?s.round.count-1:s.round.count)))throw new InputError('Ongeldig antwoord.');s.round.key=p.key;return;}
  if(action==='grade'){if(!['good','wrong','unclear','pending'].includes(p.grade)||!s.answers[p.id])throw new InputError('Ongeldige beoordeling.');s.answers[p.id].grade=p.grade;return;}
@@ -43,7 +44,8 @@ export function act(s,action,p={},token=''){
   if(s.round.type==='photo'&&Array.isArray(p.value)){if(!p.value.length||p.value.length>(s.round.maxPhotos||1)||JSON.stringify(p.value).length>600000||p.value.some(x=>typeof x!=='string'||!/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(x)))throw new InputError('Ongeldige fotoserie.');}else if(['draw','photo'].includes(s.round.type)){if(typeof p.value!=='string'||p.value.length>600000||!/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(p.value))throw new InputError('Ongeldige afbeelding.');}
   else if(!(['choice','numbers'].includes(s.round.type)&&p.value==='unknown')&&(!Number.isInteger(p.value)||p.value<0||p.value>(['choice','numbers'].includes(s.round.type)?s.round.count-1:s.round.count)))throw new InputError('Ongeldig antwoord.');
   if(action==='draft'){if(!Number.isSafeInteger(p.seq)||p.seq<1)throw new InputError('Ongeldig voorbeeld.');s.drafts??={};if(p.seq>(s.drafts[id]?.seq||0))s.drafts[id]={value:p.value,seq:p.seq};return;}
-  s.answers[id]={value:p.value,grade:'pending'};if(s.drafts)delete s.drafts[id];return;
+  let pattern={};if(s.round.type==='blocks'&&p.cells!==undefined){if(!Array.isArray(p.cells)||p.cells.length!==p.value||new Set(p.cells).size!==p.cells.length||p.cells.some(i=>!Number.isInteger(i)||i<0||i>=s.round.count)||!Number.isInteger(p.columns)||p.columns<1||p.columns>s.round.count)throw new InputError('Ongeldig blokjespatroon.');pattern={cells:[...p.cells].sort((a,b)=>a-b),columns:p.columns};}
+  s.answers[id]={value:p.value,grade:'pending',...pattern};if(s.drafts)delete s.drafts[id];return;
  }
  throw new InputError('Onbekende actie.');
 }
