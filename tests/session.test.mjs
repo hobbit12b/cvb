@@ -41,13 +41,13 @@ test('echte HTTP-server: twee iPads, autorisatie, gelijktijdige claim, privacy e
  assert.equal((await req('pupil','key',{key:5},winner)).status,403);
  await req('teacher','round',{type:'blocks',count:20});assert.equal((await req('pupil','answer',{round:1,value:6},winner)).status,400);assert.equal((await req('pupil',null,{},winner)).body.me,'1');
  await req('pupil','answer',{round:2,value:0},winner);await req('teacher','end');assert.deepEqual(a.state.answers,{});assert.equal((await req('pupil',null,{},winner)).status,410);
- await req('teacher','start');await req('pupil','claim',{id:'1'},winner);await req('teacher','round',{type:'photo',count:20});const photo='data:image/jpeg;base64,/9j/4AAQSkZJRg==';await req('pupil','answer',{round:a.state.round.id,value:photo},winner);assert.equal((await req('teacher')).body.answers['1'].value,photo);await req('teacher','end');assert.deepEqual(a.state.answers,{});
+ await req('teacher','start');await req('pupil','claim',{id:'1'},winner);await req('teacher','round',{type:'photo',cameraEnabled:true,count:20});const photo='data:image/jpeg;base64,/9j/4AAQSkZJRg==';await req('pupil','answer',{round:a.state.round.id,value:photo},winner);assert.equal((await req('teacher')).body.answers['1'].value,photo);await req('teacher','end');assert.deepEqual(a.state.answers,{});
  const disk=JSON.parse(await readFile(path.join(dir,'klas.json'),'utf8'));assert.equal(disk.length,22);assert.equal(JSON.stringify(disk).includes('answers'),false);
  const page=await fetch(base+'/app.html');assert.equal(page.status,200);assert.ok((await page.text()).includes('vendor/qrcode.js'));
  const js=await (await fetch(base+'/app.js')).text();assert.equal(/fetch\(['"`]https?:/.test(js),false);
 });
 test('foto wordt exact bij leerling opgeslagen, handmatig beoordeeld en gewist',()=>{
- const s=setup();act(s,'claim',{id:'1'},'camera-a');act(s,'claim',{id:'2'},'camera-b');act(s,'round',{type:'photo',count:20});
+ const s=setup();act(s,'claim',{id:'1'},'camera-a');act(s,'claim',{id:'2'},'camera-b');act(s,'round',{type:'photo',cameraEnabled:true,count:20});
  const photo='data:image/jpeg;base64,/9j/4AAQSkZJRg==';act(s,'answer',{round:s.round.id,value:photo},'camera-a');assert.equal(s.answers['1'].value,photo);assert.equal(s.answers['1'].grade,'pending');assert.equal(s.answers['2'],undefined);assert.equal(pupilView(s,'camera-b').answers,undefined);
  act(s,'grade',{id:'1',grade:'good'});assert.equal(summary(s).good.length,1);assert.equal(summary(s).waiting.length,1);
  act(s,'release',{id:'1'});assert.equal(s.answers['1'],undefined);

@@ -23,21 +23,27 @@ export async function accountApi(request,env,ctx){
  const account=await getAccount(request,env);
  if(request.method==='GET'&&path==='/api/account/me'){
   if(!account)return authReply(401,{error:'Log in met je cvb-account.'});
-  const legacy=request.headers.get('oai-authenticated-user-id');
-  const available=legacy?await env.DB.prepare('SELECT id FROM sessions WHERE owner=? AND expires>?').bind(await authDigest(legacy),now).first():null;
-  return authReply(200,{id:account.id,email:account.email,legacyLesson:!!available});
+  return authReply(200,{id:account.id,email:account.email,legacyLesson:false});
  }
  if(request.method!=='POST')return authReply(405,{error:'Niet toegestaan.'});
  if(request.headers.get('Origin')!==new URL(request.url).origin||request.headers.get('Content-Type')!=='application/json')return authReply(403,{error:'Open cvb opnieuw en probeer nogmaals.'});
+ if(Number(request.headers.get('Content-Length')||0)>4096)return authReply(413,{error:'Invoer te groot.'});
  const raw=await request.text();if(raw.length>4096)return authReply(413,{error:'Invoer te groot.'});
  let p;try{p=JSON.parse(raw);}catch{return authReply(400,{error:'Ongeldige invoer.'});}
  if(path==='/api/account/migrate'){
-  const legacy=request.headers.get('oai-authenticated-user-id');
-  if(!account||!legacy)return authReply(403,{error:'Log ook met je bestaande ChatGPT-account in om deze les over te nemen.'});
-  const owner=await authDigest('cvb-account:'+account.id);
-  const existing=await env.DB.prepare('SELECT id FROM sessions WHERE owner=?').bind(owner).first();
-  if(existing)return authReply(409,{error:'Beëindig eerst de huidige cvb-les.'});
-  await env.DB.prepare('UPDATE sessions SET owner=? WHERE owner=?').bind(owner,await authDigest(legacy)).run();return authReply(200,{ok:true});
+  return authReply(410,{error:'Oude lessen worden uitsluitend volgens het goedgekeurde migratieplan overgezet.'});
+ }
+ if(path==='/api/account/delete'){
+  if(!account)return authReply(401,{error:'Log opnieuw in.'});
+  if(!await authLimit(env,'delete:'+account.id,5))return authReply(429,{error:'Te veel pogingen. Probeer over 15 minuten opnieuw.'});
+  const user=await env.DB.prepare('SELECT password_hash,salt,version FROM accounts WHERE id=?').bind(account.id).first();
+  const password=String(p.password||'');
+  if(!user||password.length<12||password.length>128||!authEqual(await authPassword(password,user.salt),user.password_hash))return authReply(401,{error:'Het wachtwoord klopt niet.'});
+  const result=await env.DB.batch([
+   env.DB.prepare('DELETE FROM sessions WHERE owner=? AND EXISTS(SELECT 1 FROM accounts WHERE id=? AND version=?)').bind(await authDigest('cvb-account:'+account.id),account.id,user.version),
+   env.DB.prepare('DELETE FROM accounts WHERE id=? AND version=?').bind(account.id,user.version)
+  ]);
+  return result[1].meta.changes===1?authReply(200,{deleted:true},authCookie('',0)):authReply(409,{error:'Je account is intussen gewijzigd. Log opnieuw in.'});
  }
  if(path==='/api/account/logout'){
   const token=(request.headers.get('Cookie')||'').match(/(?:^|;\s*)__Host-cvb=([a-f0-9]{64})/)?.[1];if(token)await env.DB.prepare('DELETE FROM account_sessions WHERE token_hash=?').bind(await authDigest(token)).run();return authReply(200,{ok:true},authCookie('',0));
