@@ -74,3 +74,36 @@ test('client warning boundary, scoped storage erasure and non-interactive end il
  assert.equal(remainingMs(9000,10000),0);assert.equal(expiryWarning(300001),false);assert.equal(expiryWarning(300000),true);assert.equal(expiryWarning(0),false);
  const values=new Map([['kring-device-one','a'],['kring-device-two','b'],['cvb-questions','keep']]);clearLessonStorage({removeItem:k=>values.delete(k)},'one');assert.equal(values.has('kring-device-one'),false);assert.equal(values.get('kring-device-two'),'b');assert.equal(values.get('cvb-questions'),'keep');assert.doesNotMatch(endedMarkup,/<button/);assert.match(endedMarkup,/De les is afgelopen!/);
 });
+
+test('account deletion requires password and deletes only its owned active data',async()=>{
+ const h=await harness();try{
+ const call=async(path,payload,cookie='')=>{const r=await worker.fetch(new Request('https://cvb.example/api/account/'+path,{method:'POST',headers:{Origin:'https://cvb.example','Content-Type':'application/json',Cookie:cookie},body:JSON.stringify(payload)}),h.env,h.ctx);return {status:r.status,data:await r.json(),cookie:(r.headers.get('Set-Cookie')||'').split(';')[0]};};
+ const password='Fictieve verwijdertest 123!';const a=await call('register',{email:'delete@example.invalid',password});assert.equal(a.status,201);
+ await h.call('teacher','roster',{roster:[{id:'one',name:'Fictief',icon:'?'}]},{headers:{Cookie:a.cookie}});await h.call('teacher','start',{}, {headers:{Cookie:a.cookie}});
+ const s=(await h.call('teacher',null,{}, {headers:{Cookie:a.cookie}})).data;
+ await h.call('pupil','claim',{id:s.roster[0].id},{session:s.session});await h.call('teacher','round',{type:'draw',count:20},{session:s.session,headers:{Cookie:a.cookie}});await h.call('pupil','answer',{round:1,value:image},{session:s.session});
+ assert.equal((await call('delete',{password:'verkeerd wachtwoord'},a.cookie)).status,401);assert.equal(await count(h.DB,'sessions',s.session),1);
+ assert.equal((await call('delete',{password},a.cookie)).data.deleted,true);for(const table of ['sessions','answers','drafts'])assert.equal(await count(h.DB,table,s.session),0);
+ assert.equal((await h.DB.prepare('SELECT count(*) n FROM accounts WHERE id=?').bind(a.data.id).first()).n,0);assert.equal((await h.DB.prepare('SELECT count(*) n FROM account_sessions WHERE account_id=?').bind(a.data.id).first()).n,0);assert.equal((await h.DB.prepare('SELECT count(*) n FROM accounts').first()).n,1);
+ }finally{await h.close();}
+});
+test('30 simultaneous drawings and photos; two lessons end concurrently without cross-deletion',async()=>{
+ const h=await harness();try{const roster=Array.from({length:50},(_,i)=>({id:String(i),name:'Test '+i,icon:'?'}));await h.call('teacher','roster',{roster});const s=await start(h);
+ for(let i=0;i<30;i++)await h.call('pupil','claim',{id:s.roster[i].id},{device:'visual-'+String(i).padStart(24,'0')});
+ const png='data:image/png;base64,'+'A'.repeat(100000);const results={};
+ for(const type of ['numbers','draw','photo']){
+  await h.call('teacher','round',{type,count:type==='numbers'?3:20,numbers:[0,5,10],cameraEnabled:true});const round=(await h.call('teacher')).data.round.id;
+  const began=performance.now();const submitted=await Promise.all(Array.from({length:30},(_,i)=>h.call('pupil','answer',{round,value:type==='numbers'?i%3:png},{device:'visual-'+String(i).padStart(24,'0')})));assert.ok(submitted.every(r=>r.status===200));results[type]=Math.round(performance.now()-began);assert.equal(Object.keys((await h.call('teacher')).data.answers).length,30);
+ }
+ console.log('SIMULATION 30 numeric/drawing/photo submissions, 100KB fixtures, SQLite, ms:',JSON.stringify(results));
+ const other=await seedAccount(h.DB,'simultaneous-teacher');await h.call('teacher','start',{}, {headers:{Cookie:other}});const second=(await h.call('teacher',null,{}, {headers:{Cookie:other}})).data.session;
+ const ended=await Promise.all([h.call('teacher','end',{}, {session:s.session}),h.call('teacher','end',{}, {session:second,headers:{Cookie:other}})]);assert.ok(ended.every(r=>r.data.deleted));assert.equal((await h.DB.prepare('SELECT count(*) n FROM sessions').first()).n,0);assert.equal((await h.DB.prepare('SELECT count(*) n FROM answers').first()).n,0);
+ }finally{await h.close();}
+});
+
+test('page teardown clears queues, aborts requests and preserves other lessons and saved questions',async()=>{
+ const {readFileSync}=await import('node:fs');const vm=await import('node:vm');const code=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');const extracted=code.slice(code.indexOf('function clearActiveLesson('),code.indexOf('function armExpiry('));
+ const storage=new Map([['kring-device-session-one','dev'],['kring-device-session-two','other'],['cvb-questions','saved']]);let aborted=0,stopped=0,closed=0;
+ const context=vm.createContext({requestGeneration:0,requests:new Set([{abort(){aborted++;}}]),expiryTimer:1,warningTimer:2,expiryDeadline:50,warningFor:4,pending:{value:image},draftQueue:{value:image},drawCleanup:()=>stopped++,last:'private',responseTag:'tag',viewRound:1,filter:null,role:'pupil',session:'session-one',localStorage:{removeItem:k=>storage.delete(k)},sessionStorage:{removeItem(){}},clearLessonStorage,document:{querySelectorAll:()=>[],body:{classList:{remove(){},add(){}}}},state:{session:'session-one'},lessonEnded:false,pollTimer:5,clearTimeout(){},clearInterval(){},app:{innerHTML:'private'},endedMarkup,window:{close(){closed++;}},demo:false});
+ vm.runInContext(extracted,context);context.finishPupil();assert.equal(context.pending,null);assert.equal(context.draftQueue,null);assert.equal(context.last,'');assert.equal(context.state.session,null);assert.equal(aborted,1);assert.equal(stopped,1);assert.equal(closed,1);assert.equal(storage.has('kring-device-session-one'),false);assert.equal(storage.get('kring-device-session-two'),'other');assert.equal(storage.get('cvb-questions'),'saved');assert.match(context.app.innerHTML,/De les is afgelopen!/);
+});

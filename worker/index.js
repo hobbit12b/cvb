@@ -65,6 +65,12 @@ async function fetchApi(request,env,ctx){const url=new URL(request.url),role=url
   }
   if(action==='end'){await env.DB.prepare('DELETE FROM sessions WHERE id=? AND owner=?').bind(row.id,owner).run();return reply(200,{ok:true,deleted:true});}
   if(action==='round'&&payload.images?.some(x=>x&&!imageValid(x)))throw new InputError('Ongeldig antwoordplaatje.');
+  if(action==='round'&&s.sequence>=200)throw new InputError('Deze les bevat 200 vragen. Beëindig de les voordat je een nieuwe les start.');
+  if(action==='answer'||action==='draft'){
+   const size=JSON.stringify(payload.value??null).length;
+   const used=await env.DB.prepare('SELECT (SELECT coalesce(sum(length(value)),0) FROM answers WHERE session=?)+(SELECT coalesce(sum(length(value)),0) FROM drafts WHERE session=?) bytes').bind(row.id,row.id).first();
+   if(used.bytes+size>100000000)return reply(413,{error:'De tijdelijke lesopslag is vol. Vraag je leerkracht om de les af te ronden.'});
+  }
   if(action==='present'&&payload.id!==null&&payload.round!==s.round?.id){
    const h=s.history.find(h=>h.round.id===payload.round);
    if(h){h.answers={};const old=await env.DB.prepare('SELECT student,value,grade FROM answers WHERE session=? AND round=?').bind(row.id,payload.round).all();for(const a of old.results)h.answers[a.student]={value:JSON.parse(a.value),grade:a.grade};}
@@ -72,6 +78,7 @@ async function fetchApi(request,env,ctx){const url=new URL(request.url),role=url
   act(s,action,payload,device);
   const answers=s.answers,drafts=s.drafts;delete s.answers;delete s.drafts;
   for(const h of s.history)delete h.answers;
+  if(JSON.stringify(s).length>1700000)throw new InputError('De les bevat te veel grote vraagafbeeldingen. Gebruik kleinere afbeeldingen of begin een nieuwe les.');
   if(action!=='draft')s.pupilRevision=(s.pupilRevision||0)+1;
   const mutation=random();
   const sql=[env.DB.prepare(`UPDATE sessions SET state=?,revision=revision+1,mutation=? WHERE id=? AND revision=? AND expires>${SQL_NOW} AND lifecycle_epoch=?`).bind(JSON.stringify(s),mutation,row.id,row.revision,epoch)];
@@ -79,7 +86,7 @@ async function fetchApi(request,env,ctx){const url=new URL(request.url),role=url
    // Independent pupil writes must not contend on the entire class revision.
    // SQL rechecks round, device claim, camera permission and expiry at commit time.
    const id=Object.keys(s.claims).find(id=>s.claims[id]===device);
-   sql[0]=env.DB.prepare(`UPDATE sessions SET revision=revision+1,mutation=?,state=CASE WHEN ?=1 THEN json_set(state,'$.pupilRevision',coalesce(json_extract(state,'$.pupilRevision'),0)+1) ELSE state END WHERE id=? AND lifecycle_epoch=? AND expires>${SQL_NOW} AND json_extract(state,'$.round.id')=? AND json_extract(state,?)=? AND (json_extract(state,'$.round.type')!='photo' OR json_extract(state,'$.round.cameraEnabled')=1)`).bind(mutation,action==='answer'?1:0,row.id,epoch,s.round.id,'$.claims."'+id+'"',device);
+   sql[0]=env.DB.prepare(`UPDATE sessions SET revision=revision+1,mutation=?,state=CASE WHEN ?=1 THEN json_set(state,'$.pupilRevision',coalesce(json_extract(state,'$.pupilRevision'),0)+1) ELSE state END WHERE id=? AND lifecycle_epoch=? AND expires>${SQL_NOW} AND json_extract(state,'$.round.id')=? AND json_extract(state,?)=? AND (json_extract(state,'$.round.type')!='photo' OR json_extract(state,'$.round.cameraEnabled')=1) AND (SELECT coalesce(sum(length(value)),0) FROM answers WHERE session=?)+(SELECT coalesce(sum(length(value)),0) FROM drafts WHERE session=?)+?<=100000000`).bind(mutation,action==='answer'?1:0,row.id,epoch,s.round.id,'$.claims."'+id+'"',device,row.id,row.id,JSON.stringify(payload.value).length);
   }
   if(action==='round')sql.push(env.DB.prepare('DELETE FROM drafts WHERE session=? AND EXISTS(SELECT 1 FROM sessions WHERE id=? AND mutation=?)').bind(row.id,row.id,mutation));
   if(action==='release'){
