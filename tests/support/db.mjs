@@ -8,7 +8,13 @@ export const digest=s=>createHash('sha256').update(s).digest('hex');
 export function database(){
  const db=new DatabaseSync(':memory:');db.exec('PRAGMA foreign_keys=ON');
  for(const name of ['0000_sessions','0001_live_drafts','0002_accounts','0003_privacy_lifecycle'])db.exec(readFileSync(new URL('../../drizzle/'+name+'.sql',import.meta.url),'utf8'));
- const prepare=sql=>{let values=[];return {bind(...args){values=args;return this;},first(){return db.prepare(sql).get(...values)||null;},all(){return {results:db.prepare(sql).all(...values)};},run(){return {meta:{changes:Number(db.prepare(sql).run(...values).changes)}};}};return {prepare,batch(statements){db.exec('BEGIN');try{const results=statements.map(s=>s.run());db.exec('COMMIT');return results;}catch(e){db.exec('ROLLBACK');throw e;}},close:()=>db.close()};
+ const prepare=sql=>{let values=[];return {
+  bind(...args){values=args;return this;},
+  first(){return db.prepare(sql).get(...values)||null;},
+  all(){return {results:db.prepare(sql).all(...values)};},
+  run(){return {meta:{changes:Number(db.prepare(sql).run(...values).changes)}};}
+ };};
+ return {prepare,batch(statements){db.exec('BEGIN');try{const results=statements.map(s=>s.run());db.exec('COMMIT');return results;}catch(e){db.exec('ROLLBACK');throw e;}},close:()=>db.close()};
 }
 export async function seedAccount(DB,id='test-'+randomBytes(8).toString('hex'),roster=demoRoster()){
  const token=digest(id);await DB.prepare('INSERT OR IGNORE INTO accounts(id,email,password_hash,salt,recovery_hash,roster,created) VALUES(?,?,?,?,?,?,?)').bind(id,id+'@example.invalid','fixture-only','fixture-only','fixture-only',JSON.stringify(roster),Date.now()).run();

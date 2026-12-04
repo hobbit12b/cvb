@@ -37,7 +37,7 @@ async function fetchApi(request,env,ctx){const url=new URL(request.url),role=url
   const roster=cleanRoster(JSON.parse((await env.DB.prepare('SELECT roster FROM accounts WHERE id=?').bind(account.id).first()).roster)).map(p=>({...p,id:random()})),s=createState(roster),id=random();act(s,'start',{session:id});
   if(JSON.stringify(s).length>1700000)return reply(400,{error:'Klasiconen samen te groot. Kies kleinere plaatjes.'});
   const existing=await env.DB.prepare('SELECT id FROM sessions WHERE owner=? AND expires>?').bind(owner,now).first();if(existing)return reply(409,{error:'Er is al een les actief. Beëindig die eerst.'});
-  await env.DB.prepare('INSERT INTO sessions(id,owner,state,expires,lifecycle_epoch) VALUES(?,?,?,?,?)').bind(id,owner,JSON.stringify(s),now+LESSON_MS,epoch).run();return reply(200,{ok:true});
+  const inserted=await env.DB.prepare('INSERT INTO sessions(id,owner,state,expires,lifecycle_epoch) SELECT ?,?,?,?,? WHERE EXISTS(SELECT 1 FROM accounts WHERE id=? AND version=?)').bind(id,owner,JSON.stringify(s),now+LESSON_MS,epoch,account.id,account.version).run();return inserted.meta.changes===1?reply(200,{ok:true}):reply(401,{error:'Log opnieuw in.'});
  }
  for(let attempt=0;attempt<10;attempt++){
   const row=await env.DB.prepare(teacher?'SELECT * FROM sessions WHERE owner=? AND expires>? AND lifecycle_epoch=?':'SELECT * FROM sessions WHERE id=? AND expires>? AND lifecycle_epoch=?').bind(teacher?owner:session,Date.now(),epoch).first();
