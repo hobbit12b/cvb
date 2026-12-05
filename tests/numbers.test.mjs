@@ -30,3 +30,7 @@ test('legacy numeric questions preserve their original options; invalid ranges r
  assert.throws(()=>validateQuestion({...legacy,rangeMax:20,includeZero:'yes'}),/getalbereik/);
  assert.throws(()=>validateQuestion({type:'choice',count:21,prompt:''}),/aantal/);
 });
+test('legacy shuffled numbers keep stable option identifiers and range layouts never shuffle',()=>{
+ const old={id:9,numbers:[0,5,10],shuffle:true};const layout=numberLayout(old,'fictieve-ipad-1');assert.deepEqual(layout.items.map(x=>x.value).sort((a,b)=>a-b),[0,5,10]);for(const item of layout.items)assert.equal(old.numbers[item.index],item.value);assert.deepEqual(layout,numberLayout(old,'fictieve-ipad-1'));
+ const range={id:9,rangeMax:20,includeZero:true,numbers:Array.from({length:21},(_,i)=>i),shuffle:true};assert.deepEqual(numberLayout(range,'ipad-a'),numberLayout(range,'ipad-b'));
+});
