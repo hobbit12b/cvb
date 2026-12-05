@@ -1,7 +1,7 @@
 name: Privacy upgrade checks (no deployment)
 on:
   push:
-    branches: ['codex/privacy-lifecycle']
+    branches: ['codex/privacy-lifecycle', 'codex/publicatie-december']
   workflow_dispatch:
 permissions:
   contents: read

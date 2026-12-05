@@ -41,13 +41,13 @@ async function fetchApi(request,env,ctx){const url=new URL(request.url),role=url
   const inserted=await env.DB.prepare('INSERT INTO sessions(id,owner,state,expires,lifecycle_epoch) SELECT ?,?,?,?,? WHERE EXISTS(SELECT 1 FROM accounts WHERE id=? AND version=?)').bind(id,owner,JSON.stringify(s),now+LESSON_MS,epoch,account.id,account.version).run();return inserted.meta.changes===1?reply(200,{ok:true}):reply(401,{error:'Log opnieuw in.'});
  }
  for(let attempt=0;attempt<10;attempt++){
-  const row=await env.DB.prepare(teacher?'SELECT * FROM sessions WHERE owner=? AND expires>? AND lifecycle_epoch=?':'SELECT * FROM sessions WHERE id=? AND expires>? AND lifecycle_epoch=?').bind(teacher?owner:session,Date.now(),epoch).first();
+  const row=await env.DB.prepare(teacher?'SELECT * FROM sessions WHERE owner=? AND expires>? AND coalesce(lifecycle_epoch,'sites-interactive-v1')=?':'SELECT * FROM sessions WHERE id=? AND expires>? AND coalesce(lifecycle_epoch,'sites-interactive-v1')=?').bind(teacher?owner:session,Date.now(),epoch).first();
   if(!row&&action==='end')return reply(200,{ok:true,deleted:true});
   if(!row&&action)return reply(410,{error:'De les is afgelopen.'});
   if(!row)return teacher?reply(200,createState(account?JSON.parse((await env.DB.prepare('SELECT roster FROM accounts WHERE id=?').bind(account.id).first()).roster):[])):reply(410,{error:'Deze les is beëindigd of verlopen. Scan de nieuwe QR-code.'});
   if(teacher&&action&&request.headers.get('X-Session')!==row.id)return reply(409,{error:'Deze les is niet meer actief. Vernieuw het overzicht.'});
   const s=JSON.parse(row.state);s.answers={};s.drafts={};s.history??=[];
-  if(action==='extend'){if(![30,60].includes(payload.minutes))return reply(400,{error:'Kies 30 of 60 minuten.'});if(!await cleanupReady(env))return reply(503,{error:'Verlengen kan pas als de opruimtaak weer werkt.'});const result=await env.DB.prepare(`UPDATE sessions SET expires=expires+?,revision=revision+1 WHERE id=? AND owner=? AND expires>${SQL_NOW} AND lifecycle_epoch=?`).bind(payload.minutes*60000,row.id,owner,epoch).run();return result.meta.changes===1?reply(200,{ok:true}):reply(410,{error:'De les is afgelopen.'});}
+  if(action==='extend'){if(![30,60].includes(payload.minutes))return reply(400,{error:'Kies 30 of 60 minuten.'});if(!await cleanupReady(env))return reply(503,{error:'Verlengen kan pas als de opruimtaak weer werkt.'});const result=await env.DB.prepare(`UPDATE sessions SET expires=expires+?,revision=revision+1 WHERE id=? AND owner=? AND expires>${SQL_NOW} AND coalesce(lifecycle_epoch,'sites-interactive-v1')=?`).bind(payload.minutes*60000,row.id,owner,epoch).run();return result.meta.changes===1?reply(200,{ok:true}):reply(410,{error:'De les is afgelopen.'});}
   const requestedRound=teacher&&request.method==='GET'?Number(url.searchParams.get('round')||0):0;
   const historical=requestedRound&&requestedRound!==s.round?.id?s.history.find(h=>h.round.id===requestedRound):null;
   if(requestedRound&&!historical&&requestedRound!==s.round?.id)return reply(404,{error:'Deze vraag staat niet meer in de les.'});
@@ -62,7 +62,7 @@ async function fetchApi(request,env,ctx){const url=new URL(request.url),role=url
   }
   if(request.method==='GET'){
    if(historical){s.liveRound=s.round;s.round=historical.round;s.claims=Object.fromEntries(historical.present.map(id=>[id,true]));s.isHistory=true;}
-   const valid=await env.DB.prepare('SELECT expires FROM sessions WHERE id=? AND expires>? AND lifecycle_epoch=?').bind(row.id,Date.now(),epoch).first();if(!valid)return reply(410,{error:'De les is afgelopen.'});return reply(200,{...(teacher?s:pupilView(s,device,role==='board')),expiresAt:valid.expires,serverNow:Date.now()},{ETag:tag,'X-Lesson-Expires':String(valid.expires)});
+   const valid=await env.DB.prepare('SELECT expires FROM sessions WHERE id=? AND expires>? AND coalesce(lifecycle_epoch,'sites-interactive-v1')=?').bind(row.id,Date.now(),epoch).first();if(!valid)return reply(410,{error:'De les is afgelopen.'});return reply(200,{...(teacher?s:pupilView(s,device,role==='board')),expiresAt:valid.expires,serverNow:Date.now()},{ETag:tag,'X-Lesson-Expires':String(valid.expires)});
   }
   if(action==='end'){await env.DB.prepare('DELETE FROM sessions WHERE id=? AND owner=?').bind(row.id,owner).run();return reply(200,{ok:true,deleted:true});}
   if(action==='round'&&payload.images?.some(x=>x&&!imageValid(x)))throw new InputError('Ongeldig antwoordplaatje.');
@@ -82,12 +82,12 @@ async function fetchApi(request,env,ctx){const url=new URL(request.url),role=url
   if(JSON.stringify(s).length>1700000)throw new InputError('De les bevat te veel grote vraagafbeeldingen. Gebruik kleinere afbeeldingen of begin een nieuwe les.');
   if(action!=='draft')s.pupilRevision=(s.pupilRevision||0)+1;
   const mutation=random();
-  const sql=[env.DB.prepare(`UPDATE sessions SET state=?,revision=revision+1,mutation=? WHERE id=? AND revision=? AND expires>${SQL_NOW} AND lifecycle_epoch=?`).bind(JSON.stringify(s),mutation,row.id,row.revision,epoch)];
+  const sql=[env.DB.prepare(`UPDATE sessions SET state=?,revision=revision+1,mutation=? WHERE id=? AND revision=? AND expires>${SQL_NOW} AND coalesce(lifecycle_epoch,'sites-interactive-v1')=?`).bind(JSON.stringify(s),mutation,row.id,row.revision,epoch)];
   if(action==='answer'||action==='draft'){
    // Independent pupil writes must not contend on the entire class revision.
    // SQL rechecks round, device claim, camera permission and expiry at commit time.
    const id=Object.keys(s.claims).find(id=>s.claims[id]===device);
-   sql[0]=env.DB.prepare(`UPDATE sessions SET revision=revision+1,mutation=?,state=CASE WHEN ?=1 THEN json_set(state,'$.pupilRevision',coalesce(json_extract(state,'$.pupilRevision'),0)+1) ELSE state END WHERE id=? AND lifecycle_epoch=? AND expires>${SQL_NOW} AND json_extract(state,'$.round.id')=? AND json_extract(state,?)=? AND (json_extract(state,'$.round.type')!='photo' OR json_extract(state,'$.round.cameraEnabled')=1) AND (SELECT coalesce(sum(length(value)),0) FROM answers WHERE session=?)+(SELECT coalesce(sum(length(value)),0) FROM drafts WHERE session=?)+?<=100000000`).bind(mutation,action==='answer'?1:0,row.id,epoch,s.round.id,'$.claims."'+id+'"',device,row.id,row.id,JSON.stringify(payload.value).length);
+   sql[0]=env.DB.prepare(`UPDATE sessions SET revision=revision+1,mutation=?,state=CASE WHEN ?=1 THEN json_set(state,'$.pupilRevision',coalesce(json_extract(state,'$.pupilRevision'),0)+1) ELSE state END WHERE id=? AND coalesce(lifecycle_epoch,'sites-interactive-v1')=? AND expires>${SQL_NOW} AND json_extract(state,'$.round.id')=? AND json_extract(state,?)=? AND (json_extract(state,'$.round.type')!='photo' OR json_extract(state,'$.round.cameraEnabled')=1) AND (SELECT coalesce(sum(length(value)),0) FROM answers WHERE session=?)+(SELECT coalesce(sum(length(value)),0) FROM drafts WHERE session=?)+?<=100000000`).bind(mutation,action==='answer'?1:0,row.id,epoch,s.round.id,'$.claims."'+id+'"',device,row.id,row.id,JSON.stringify(payload.value).length);
   }
   if(action==='round')sql.push(env.DB.prepare('DELETE FROM drafts WHERE session=? AND EXISTS(SELECT 1 FROM sessions WHERE id=? AND mutation=?)').bind(row.id,row.id,mutation));
   if(action==='release'){
